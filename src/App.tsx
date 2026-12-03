@@ -34,12 +34,39 @@ const INITIAL_ROOM_SETTINGS: RoomSettings = buildRoomSettingsFromLevel(4, {
   durationSec: 60,
 });
 
+function getOrCreateClientId(): string {
+  try {
+    const key = 'blitzmath_client_id';
+    const existing = window.sessionStorage.getItem(key);
+    if (existing) return existing;
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `bm-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    window.sessionStorage.setItem(key, generated);
+    return generated;
+  } catch {
+    return `bm-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
 export default function App() {
+  const [clientId] = useState<string>(() => getOrCreateClientId());
+
   const socketRef = useRef<Socket | null>(null);
   if (!socketRef.current) {
-    socketRef.current = io();
+    socketRef.current = io({
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 500,
+      reconnectionDelayMax: 3000,
+    });
   }
 
+  const [isSocketConnected, setIsSocketConnected] = useState<boolean>(
+    () => socketRef.current?.connected ?? false
+  );
   const [screen, setScreen] = useState<Screen>('lobby');
   const [isSolo, setIsSolo] = useState(false);
   const [playerName, setPlayerName] = useState('');
@@ -73,11 +100,54 @@ export default function App() {
   const inputRef = useRef<HTMLInputElement>(null);
   const questionStartedAtRef = useRef<number>(Date.now());
   const prevStatusRef = useRef<string | null>(null);
+  const prevRoundIdRef = useRef<number | null>(null);
+  const endsAtRef = useRef<number | null>(null);
+  const finishRequestedRoundRef = useRef<number | null>(null);
+  const finishFallbackTimerRef = useRef<number | null>(null);
   const lastSoundSecRef = useRef<number>(-1);
+
+  const activeRoomIdRef = useRef<string | null>(null);
+  const playerNameRef = useRef<string>('');
+  const isSoloRef = useRef<boolean>(false);
+  const currentRoundIdRef = useRef<number>(0);
+  const localScoreStatsRef = useRef({
+    score: 0,
+    correctCount: 0,
+    wrongCount: 0,
+    streak: 0,
+  });
+
+  useEffect(() => {
+    activeRoomIdRef.current = roomState?.roomId ?? null;
+    currentRoundIdRef.current = roomState?.roundId ?? 0;
+  }, [roomState]);
+
+  useEffect(() => {
+    playerNameRef.current = playerName;
+  }, [playerName]);
+
+  useEffect(() => {
+    isSoloRef.current = isSolo;
+  }, [isSolo]);
+
+  useEffect(() => {
+    endsAtRef.current = endsAt;
+  }, [endsAt]);
 
   const activeSettings = !isSolo && roomState ? roomState.settings : localSettings;
 
   const beginLocalMatchState = useCallback((settingsToUse: RoomSettings, targetEndsAt: number) => {
+    if (finishFallbackTimerRef.current !== null) {
+      window.clearTimeout(finishFallbackTimerRef.current);
+      finishFallbackTimerRef.current = null;
+    }
+    finishRequestedRoundRef.current = null;
+    localScoreStatsRef.current = {
+      score: 0,
+      correctCount: 0,
+      wrongCount: 0,
+      streak: 0,
+    };
     setMyScore(0);
     setCorrectCount(0);
     setWrongCount(0);
@@ -89,37 +159,80 @@ export default function App() {
     setQuestion(generateQuestion(settingsToUse));
     questionStartedAtRef.current = Date.now();
     lastSoundSecRef.current = -1;
+    endsAtRef.current = targetEndsAt;
     setEndsAt(targetEndsAt);
     setTimeLeft(Math.max(0, Math.ceil((targetEndsAt - Date.now()) / 1000)));
     setScreen('playing');
     window.setTimeout(() => inputRef.current?.focus(), 60);
   }, []);
 
-  // Socket listeners
+  // Socket listeners & auto-rejoin on reconnect
   useEffect(() => {
     const socket = socketRef.current;
     if (!socket) return;
 
+    const handleConnect = () => {
+      setIsSocketConnected(true);
+      if (!isSoloRef.current && activeRoomIdRef.current) {
+        socket.emit('room:rejoin', {
+          roomId: activeRoomIdRef.current,
+          clientId,
+          playerName: playerNameRef.current.trim(),
+          roundId: currentRoundIdRef.current,
+          ...localScoreStatsRef.current,
+        });
+      }
+    };
+
+    const handleDisconnect = () => {
+      setIsSocketConnected(false);
+    };
+
     const handleRoomState = (nextRoom: RoomState) => {
       setRoomError(null);
       setIsSolo(false);
+      isSoloRef.current = false;
       setRoomState(nextRoom);
       setLocalSettings(nextRoom.settings);
+      activeRoomIdRef.current = nextRoom.roomId;
+      currentRoundIdRef.current = nextRoom.roundId;
 
       const prevStatus = prevStatusRef.current;
+      const prevRoundId = prevRoundIdRef.current;
       prevStatusRef.current = nextRoom.status;
+      prevRoundIdRef.current = nextRoom.roundId;
 
       if (nextRoom.status === 'waiting') {
+        if (finishFallbackTimerRef.current !== null) {
+          window.clearTimeout(finishFallbackTimerRef.current);
+          finishFallbackTimerRef.current = null;
+        }
+        finishRequestedRoundRef.current = null;
+        endsAtRef.current = null;
         setEndsAt(null);
         setScreen('waiting');
       } else if (nextRoom.status === 'playing') {
-        if (prevStatus !== 'playing' && nextRoom.endsAt) {
-          beginLocalMatchState(nextRoom.settings, nextRoom.endsAt);
-        } else if (nextRoom.endsAt) {
-          setEndsAt(nextRoom.endsAt);
+        const remainingMs = nextRoom.remainingMs ?? nextRoom.settings.durationSec * 1000;
+        const targetEndsAt = Date.now() + Math.max(0, remainingMs);
+        const isNewRound = prevStatus !== 'playing' || prevRoundId !== nextRoom.roundId;
+
+        if (isNewRound) {
+          beginLocalMatchState(nextRoom.settings, targetEndsAt);
+        } else {
+          const currentEndsAt = endsAtRef.current;
+          if (currentEndsAt === null || Math.abs(targetEndsAt - currentEndsAt) > 1000) {
+            endsAtRef.current = targetEndsAt;
+            setEndsAt(targetEndsAt);
+          }
         }
       } else if (nextRoom.status === 'gameover') {
+        if (finishFallbackTimerRef.current !== null) {
+          window.clearTimeout(finishFallbackTimerRef.current);
+          finishFallbackTimerRef.current = null;
+        }
+        endsAtRef.current = null;
         setEndsAt(null);
+        setTimeLeft(0);
         setScreen('gameover');
         if (prevStatus === 'playing') {
           soundFX.playVictory();
@@ -131,16 +244,24 @@ export default function App() {
       setRoomError(payload.message || 'Unable to join room.');
     };
 
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
     socket.on('room:state', handleRoomState);
     socket.on('room:error', handleRoomError);
 
+    if (socket.connected) {
+      setIsSocketConnected(true);
+    }
+
     return () => {
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
       socket.off('room:state', handleRoomState);
       socket.off('room:error', handleRoomError);
     };
-  }, [beginLocalMatchState]);
+  }, [beginLocalMatchState, clientId]);
 
-  // Countdown timer synced to endsAt
+  // Countdown timer synced to relative server remainingMs
   useEffect(() => {
     if (screen !== 'playing' || !endsAt) return;
 
@@ -154,16 +275,50 @@ export default function App() {
         soundFX.playTick(sec <= 2);
       }
 
-      if (remainingMs <= 0 && isSolo) {
-        soundFX.playVictory();
-        setScreen('gameover');
+      if (remainingMs <= 0) {
+        if (isSolo) {
+          soundFX.playVictory();
+          setScreen('gameover');
+        } else if (activeRoomIdRef.current) {
+          const roundId = currentRoundIdRef.current;
+          if (finishRequestedRoundRef.current !== roundId) {
+            finishRequestedRoundRef.current = roundId;
+            socketRef.current?.emit('room:finish', {
+              roomId: activeRoomIdRef.current,
+              clientId,
+              roundId,
+            });
+            if (finishFallbackTimerRef.current === null) {
+              finishFallbackTimerRef.current = window.setTimeout(() => {
+                finishFallbackTimerRef.current = null;
+                if (prevStatusRef.current === 'playing' && currentRoundIdRef.current === roundId) {
+                  prevStatusRef.current = 'gameover';
+                  soundFX.playVictory();
+                  setScreen('gameover');
+                }
+              }, 900);
+            }
+          }
+        }
       }
     };
 
     updateTick();
     const intervalId = window.setInterval(updateTick, 150);
     return () => window.clearInterval(intervalId);
-  }, [screen, endsAt, isSolo]);
+  }, [screen, endsAt, isSolo, clientId]);
+
+  // Periodic room reconciliation during active multiplayer rounds
+  useEffect(() => {
+    if (screen !== 'playing' || isSolo || !roomState?.roomId) return;
+    const roomId = roomState.roomId;
+    const syncId = window.setInterval(() => {
+      if (socketRef.current?.connected) {
+        socketRef.current.emit('room:sync', { roomId, clientId });
+      }
+    }, 2000);
+    return () => window.clearInterval(syncId);
+  }, [screen, isSolo, roomState?.roomId, clientId]);
 
   const toggleMute = () => {
     const next = !isMuted;
@@ -189,8 +344,10 @@ export default function App() {
     if (!validName) return;
     setRoomError(null);
     prevStatusRef.current = null;
+    prevRoundIdRef.current = null;
     socketRef.current?.emit('room:create', {
       playerName: validName,
+      clientId,
       settings: localSettings,
     });
   };
@@ -206,19 +363,30 @@ export default function App() {
     }
     setRoomError(null);
     prevStatusRef.current = null;
+    prevRoundIdRef.current = null;
     socketRef.current?.emit('room:join', {
       roomId: cleanCode,
       playerName: validName,
+      clientId,
     });
   };
 
   const handleEnterSoloSetup = () => {
     const validName = requireNickname();
     if (!validName) return;
+    if (activeRoomIdRef.current) {
+      socketRef.current?.emit('room:leave', {
+        roomId: activeRoomIdRef.current,
+        clientId,
+      });
+    }
     setRoomError(null);
     setRoomState(null);
+    activeRoomIdRef.current = null;
     prevStatusRef.current = null;
+    prevRoundIdRef.current = null;
     setIsSolo(true);
+    isSoloRef.current = true;
     setScreen('waiting');
   };
 
@@ -228,6 +396,7 @@ export default function App() {
       setRoomState({ ...roomState, settings: nextSettings });
       socketRef.current?.emit('room:update-settings', {
         roomId: roomState.roomId,
+        clientId,
         settings: nextSettings,
       });
     }
@@ -242,7 +411,26 @@ export default function App() {
       return;
     }
     if (roomState) {
-      socketRef.current?.emit('room:start', { roomId: roomState.roomId });
+      socketRef.current?.emit('room:start', {
+        roomId: roomState.roomId,
+        clientId,
+      });
+    }
+  };
+
+  const handleEndRoundEarly = () => {
+    if (isSolo) {
+      soundFX.playVictory();
+      setScreen('gameover');
+      return;
+    }
+    if (roomState) {
+      socketRef.current?.emit('room:finish', {
+        roomId: roomState.roomId,
+        clientId,
+        roundId: roomState.roundId,
+        force: true,
+      });
     }
   };
 
@@ -252,17 +440,30 @@ export default function App() {
       return;
     }
     if (roomState) {
-      socketRef.current?.emit('room:return-lobby', { roomId: roomState.roomId });
+      socketRef.current?.emit('room:return-lobby', {
+        roomId: roomState.roomId,
+        clientId,
+      });
     }
   };
 
   const handleLeaveToLobby = () => {
     if (!isSolo && roomState) {
-      socketRef.current?.emit('room:leave');
+      socketRef.current?.emit('room:leave', {
+        roomId: roomState.roomId,
+        clientId,
+      });
     }
+    if (finishFallbackTimerRef.current !== null) {
+      window.clearTimeout(finishFallbackTimerRef.current);
+      finishFallbackTimerRef.current = null;
+    }
+    activeRoomIdRef.current = null;
     prevStatusRef.current = null;
+    prevRoundIdRef.current = null;
     setRoomState(null);
     setIsSolo(false);
+    isSoloRef.current = false;
     setRoomError(null);
     setScreen('lobby');
   };
@@ -275,6 +476,36 @@ export default function App() {
       window.setTimeout(() => setCopiedCode(false), 1600);
     } catch {
       // Clipboard may be unavailable in restricted contexts
+    }
+  };
+
+  const emitScoreUpdate = (nextStats: {
+    score: number;
+    correctCount: number;
+    wrongCount: number;
+    streak: number;
+  }) => {
+    localScoreStatsRef.current = nextStats;
+    if (!isSolo && roomState) {
+      // Optimistically reflect our own score immediately in roomState too
+      setRoomState((prev) =>
+        prev
+          ? {
+              ...prev,
+              players: prev.players.map((p) =>
+                p.clientId === clientId || p.id === socketRef.current?.id
+                  ? { ...p, ...nextStats }
+                  : p
+              ),
+            }
+          : prev
+      );
+      socketRef.current?.emit('room:score', {
+        roomId: roomState.roomId,
+        clientId,
+        roundId: roomState.roundId,
+        ...nextStats,
+      });
     }
   };
 
@@ -300,12 +531,15 @@ export default function App() {
 
     if (status === 'correct') {
       soundFX.playCorrect();
-      const nextScore = myScore + 1;
-      const nextCorrect = correctCount + 1;
-      const nextStreak = streak + 1;
-      setMyScore(nextScore);
-      setCorrectCount(nextCorrect);
-      setStreak(nextStreak);
+      const nextStats = {
+        score: myScore + 1,
+        correctCount: correctCount + 1,
+        wrongCount,
+        streak: streak + 1,
+      };
+      setMyScore(nextStats.score);
+      setCorrectCount(nextStats.correctCount);
+      setStreak(nextStats.streak);
       setInputAnswer('');
       setLastResult({
         type: 'correct',
@@ -315,17 +549,14 @@ export default function App() {
       setQuestion(generateQuestion(activeSettings));
       questionStartedAtRef.current = Date.now();
       inputRef.current?.focus();
-
-      if (!isSolo && roomState) {
-        socketRef.current?.emit('room:score', {
-          roomId: roomState.roomId,
-          score: nextScore,
-          correctCount: nextCorrect,
-          wrongCount,
-          streak: nextStreak,
-        });
-      }
+      emitScoreUpdate(nextStats);
     } else if (status === 'skipped') {
+      const nextStats = {
+        score: myScore,
+        correctCount,
+        wrongCount,
+        streak: 0,
+      };
       setStreak(0);
       setInputAnswer('');
       setLastResult({
@@ -336,22 +567,17 @@ export default function App() {
       setQuestion(generateQuestion(activeSettings));
       questionStartedAtRef.current = Date.now();
       inputRef.current?.focus();
-
-      if (!isSolo && roomState) {
-        socketRef.current?.emit('room:score', {
-          roomId: roomState.roomId,
-          score: myScore,
-          correctCount,
-          wrongCount,
-          streak: 0,
-        });
-      }
+      emitScoreUpdate(nextStats);
     } else {
       soundFX.playWrong();
-      const nextScore = myScore - 1;
-      const nextWrong = wrongCount + 1;
-      setMyScore(nextScore);
-      setWrongCount(nextWrong);
+      const nextStats = {
+        score: myScore - 1,
+        correctCount,
+        wrongCount: wrongCount + 1,
+        streak: 0,
+      };
+      setMyScore(nextStats.score);
+      setWrongCount(nextStats.wrongCount);
       setStreak(0);
       setLastResult({
         type: 'wrong',
@@ -362,16 +588,7 @@ export default function App() {
       setQuestion(generateQuestion(activeSettings));
       questionStartedAtRef.current = Date.now();
       inputRef.current?.focus();
-
-      if (!isSolo && roomState) {
-        socketRef.current?.emit('room:score', {
-          roomId: roomState.roomId,
-          score: nextScore,
-          correctCount,
-          wrongCount: nextWrong,
-          streak: 0,
-        });
-      }
+      emitScoreUpdate(nextStats);
     }
   };
 
@@ -405,12 +622,18 @@ export default function App() {
       const targetEnd = Date.now() + updated.durationSec * 1000;
       beginLocalMatchState(updated, targetEnd);
     } else if (roomState) {
-      socketRef.current?.emit('room:return-lobby', { roomId: roomState.roomId });
+      socketRef.current?.emit('room:return-lobby', {
+        roomId: roomState.roomId,
+        clientId,
+      });
     }
   };
 
   const currentTopicMeta = OPERATION_CATALOG.find((t) => t.id === question.operation);
   const mySocketId = socketRef.current?.id;
+  const isCurrentPlayer = (p: { clientId?: string; id: string }) =>
+    (p.clientId && p.clientId === clientId) || p.id === mySocketId;
+
   const sortedRoomPlayers = roomState
     ? [...roomState.players].sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
@@ -471,7 +694,7 @@ export default function App() {
             ) : screen === 'playing' ? (
               <button
                 type="button"
-                onClick={handleReturnToWaiting}
+                onClick={handleEndRoundEarly}
                 className="rounded-lg border border-white/15 bg-[#131C2E] px-4 py-2 text-sm font-semibold text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
               >
                 End Round
@@ -488,6 +711,12 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {!isSocketConnected && !isSolo && roomState && (
+        <div className="border-b border-amber-400/30 bg-amber-400/10 px-6 py-2 text-center text-xs font-semibold text-amber-300">
+          Connection interrupted — reconnecting to room {roomState.roomId}…
+        </div>
+      )}
 
       {/* LOBBY SCREEN */}
       {screen === 'lobby' && (
@@ -642,14 +871,22 @@ export default function App() {
                   </div>
                   <div className="divide-y divide-white/10">
                     {roomState.players.map((p) => {
-                      const isMe = p.id === mySocketId;
+                      const isMe = isCurrentPlayer(p);
                       return (
-                        <div key={p.id} className="flex items-center justify-between py-2.5 text-sm">
+                        <div key={p.clientId || p.id} className="flex items-center justify-between py-2.5 text-sm">
                           <span className="font-bold text-white truncate">
                             {p.name} {isMe ? '(You)' : ''}
                           </span>
-                          <span className="text-xs font-semibold text-emerald-400 shrink-0">
-                            {p.isHost ? 'Host · Ready' : 'Ready'}
+                          <span
+                            className={`text-xs font-semibold shrink-0 ${
+                              p.connected === false ? 'text-amber-400' : 'text-emerald-400'
+                            }`}
+                          >
+                            {p.connected === false
+                              ? 'Reconnecting…'
+                              : p.isHost
+                                ? 'Host · Ready'
+                                : 'Ready'}
                           </span>
                         </div>
                       );
@@ -720,21 +957,31 @@ export default function App() {
           {!isSolo && roomState ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {sortedRoomPlayers.map((p) => {
-                const isMe = p.id === mySocketId;
+                const isMe = isCurrentPlayer(p);
                 return (
                   <div
-                    key={p.id}
+                    key={p.clientId || p.id}
                     className={`rounded-xl border p-4 ${
                       isMe
                         ? 'border-amber-400/50 bg-amber-400/10'
                         : 'border-white/10 bg-[#131C2E]'
                     }`}
                   >
-                    <div className="truncate text-sm font-bold text-white">
-                      {p.name} {isMe ? '(You)' : ''}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="truncate text-sm font-bold text-white">
+                        {p.name} {isMe ? '(You)' : ''}
+                      </div>
+                      {p.connected === false && (
+                        <span className="text-[10px] font-semibold text-amber-400 shrink-0">
+                          reconnecting
+                        </span>
+                      )}
                     </div>
                     <div className="mt-2 font-mono text-3xl font-extrabold text-amber-400 tabular-nums">
-                      {p.score} <span className="text-xs font-semibold text-slate-400">{Math.abs(p.score) === 1 ? 'pt' : 'pts'}</span>
+                      {p.score}{' '}
+                      <span className="text-xs font-semibold text-slate-400">
+                        {Math.abs(p.score) === 1 ? 'pt' : 'pts'}
+                      </span>
                     </div>
                     <div className="mt-1 flex items-center gap-2 font-mono text-xs text-slate-400 tabular-nums">
                       <span className="text-emerald-400">{p.correctCount} right</span>
@@ -878,22 +1125,29 @@ export default function App() {
                     : `${sortedRoomPlayers[0].name} Wins!`}
                 </h1>
                 <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
-                  {sortedRoomPlayers.map((p, idx) => (
-                    <div
-                      key={p.id}
-                      className="rounded-xl border border-white/10 bg-[#0B1120] p-4 text-left"
-                    >
-                      <div className="text-xs font-bold text-slate-400">
-                        #{idx + 1} · {p.name}
+                  {sortedRoomPlayers.map((p, idx) => {
+                    const isMe = isCurrentPlayer(p);
+                    return (
+                      <div
+                        key={p.clientId || p.id}
+                        className={`rounded-xl border p-4 text-left ${
+                          isMe
+                            ? 'border-amber-400/50 bg-amber-400/10'
+                            : 'border-white/10 bg-[#0B1120]'
+                        }`}
+                      >
+                        <div className="text-xs font-bold text-slate-400 truncate">
+                          #{idx + 1} · {p.name} {isMe ? '(You)' : ''}
+                        </div>
+                        <div className="mt-1 font-mono text-2xl font-extrabold text-amber-400 tabular-nums">
+                          {p.score} {Math.abs(p.score) === 1 ? 'pt' : 'pts'}
+                        </div>
+                        <div className="mt-0.5 text-xs text-slate-400 tabular-nums">
+                          {p.correctCount} right · {p.wrongCount} wrong
+                        </div>
                       </div>
-                      <div className="mt-1 font-mono text-2xl font-extrabold text-amber-400 tabular-nums">
-                        {p.score} {Math.abs(p.score) === 1 ? 'pt' : 'pts'}
-                      </div>
-                      <div className="mt-0.5 text-xs text-slate-400 tabular-nums">
-                        {p.correctCount} right · {p.wrongCount} wrong
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </>
             ) : (

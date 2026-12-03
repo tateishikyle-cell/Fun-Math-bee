@@ -36,20 +36,23 @@ export interface RoomSettings {
 
 export interface RoomPlayer {
   id: string;
+  clientId: string;
   name: string;
   score: number;
   correctCount: number;
   wrongCount: number;
   streak: number;
   isHost: boolean;
+  connected: boolean;
 }
 
 export interface RoomState {
   roomId: string;
+  roundId: number;
   status: 'waiting' | 'playing' | 'gameover';
   players: RoomPlayer[];
   settings: RoomSettings;
-  endsAt: number | null;
+  remainingMs: number | null;
 }
 
 export interface MathQuestion {
