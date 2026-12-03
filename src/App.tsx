@@ -3,6 +3,7 @@ import { io, Socket } from 'socket.io-client';
 import {
   Check,
   Copy,
+  Home,
   Play,
   RotateCcw,
   SkipForward,
@@ -659,9 +660,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleLeaveToLobby}
-                className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-1.5 text-sm font-semibold text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
               >
-                Lobby
+                <Home className="h-4 w-4" />
+                <span>Home</span>
               </button>
             )}
             <button
@@ -1183,6 +1185,14 @@ export default function App() {
               >
                 <SlidersHorizontal className="h-4 w-4" />
                 <span>Change Difficulty & Review Topics</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleLeaveToLobby}
+                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#0B1120] px-6 py-3 text-sm font-bold text-white hover:bg-white/10 transition-colors"
+              >
+                <Home className="h-4 w-4" />
+                <span>Home</span>
               </button>
             </div>
           </section>
