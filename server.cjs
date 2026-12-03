@@ -5,29 +5,226 @@ const { Server } = require('socket.io');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, {
+  cors: { origin: '*' },
+});
 
-// Serve your built Vite frontend from the 'dist' folder
+const DEFAULT_SETTINGS = {
+  level: 4,
+  preset: 'medium',
+  operations: ['add', 'subtract', 'multiply', 'divide'],
+  minNumber: 4,
+  maxNumber: 60,
+  allowNegatives: false,
+  durationSec: 60,
+};
+
+const rooms = new Map();
+
+function generateRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 4; i++) {
+    code += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return rooms.has(code) ? generateRoomCode() : code;
+}
+
+function serializeRoom(room) {
+  return {
+    roomId: room.roomId,
+    status: room.status,
+    players: room.players,
+    settings: room.settings,
+    endsAt: room.endsAt,
+  };
+}
+
+function removePlayerFromAllRooms(socketId) {
+  for (const [roomId, room] of rooms.entries()) {
+    const idx = room.players.findIndex((p) => p.id === socketId);
+    if (idx !== -1) {
+      room.players.splice(idx, 1);
+      if (room.players.length === 0) {
+        if (room.endTimeout) clearTimeout(room.endTimeout);
+        rooms.delete(roomId);
+      } else {
+        if (!room.players.some((p) => p.isHost)) {
+          room.players[0].isHost = true;
+        }
+        io.to(roomId).emit('room:state', serializeRoom(room));
+      }
+    }
+  }
+}
+
 app.use(express.static(path.join(__dirname, 'dist')));
 
-// Multiplayer room logic
 io.on('connection', (socket) => {
-  socket.on('join-room', (roomId) => {
+  socket.on('room:create', (payload = {}) => {
+    removePlayerFromAllRooms(socket.id);
+    const roomId = generateRoomCode();
+    const safeName = (payload.playerName || '').trim().slice(0, 20) || 'Player 1';
+    const settings = payload.settings
+      ? { ...DEFAULT_SETTINGS, ...payload.settings }
+      : { ...DEFAULT_SETTINGS };
+
+    const room = {
+      roomId,
+      status: 'waiting',
+      players: [
+        {
+          id: socket.id,
+          name: safeName,
+          score: 0,
+          correctCount: 0,
+          wrongCount: 0,
+          streak: 0,
+          isHost: true,
+        },
+      ],
+      settings,
+      endsAt: null,
+      endTimeout: null,
+    };
+
+    rooms.set(roomId, room);
     socket.join(roomId);
-    socket.to(roomId).emit('player-joined', socket.id);
+    socket.emit('room:state', serializeRoom(room));
   });
 
-  socket.on('room-message', ({ roomId, data }) => {
-    socket.to(roomId).emit('room-message', { sender: socket.id, data });
+  socket.on('room:join', (payload = {}) => {
+    const cleanId = (payload.roomId || '').trim().toUpperCase();
+    if (!cleanId) {
+      socket.emit('room:error', { message: 'Enter a valid room code.' });
+      return;
+    }
+
+    const room = rooms.get(cleanId);
+    if (!room) {
+      socket.emit('room:error', { message: `Room "${cleanId}" was not found.` });
+      return;
+    }
+
+    removePlayerFromAllRooms(socket.id);
+    const safeName =
+      (payload.playerName || '').trim().slice(0, 20) || `Player ${room.players.length + 1}`;
+
+    room.players.push({
+      id: socket.id,
+      name: safeName,
+      score: 0,
+      correctCount: 0,
+      wrongCount: 0,
+      streak: 0,
+      isHost: false,
+    });
+
+    socket.join(cleanId);
+    io.to(cleanId).emit('room:state', serializeRoom(room));
+  });
+
+  socket.on('room:update-settings', (payload = {}) => {
+    const cleanId = (payload.roomId || '').trim().toUpperCase();
+    const room = rooms.get(cleanId);
+    if (!room || !payload.settings) return;
+    if (!room.players.some((p) => p.id === socket.id)) return;
+
+    room.settings = {
+      ...room.settings,
+      ...payload.settings,
+      operations:
+        Array.isArray(payload.settings.operations) && payload.settings.operations.length > 0
+          ? payload.settings.operations
+          : room.settings.operations,
+    };
+    io.to(cleanId).emit('room:state', serializeRoom(room));
+  });
+
+  socket.on('room:start', (payload = {}) => {
+    const cleanId = (payload.roomId || '').trim().toUpperCase();
+    const room = rooms.get(cleanId);
+    if (!room) return;
+    if (!room.players.some((p) => p.id === socket.id)) return;
+
+    if (room.endTimeout) {
+      clearTimeout(room.endTimeout);
+      room.endTimeout = null;
+    }
+
+    room.players = room.players.map((p) => ({
+      ...p,
+      score: 0,
+      correctCount: 0,
+      wrongCount: 0,
+      streak: 0,
+    }));
+    room.status = 'playing';
+    const durationMs = Math.max(15, Math.min(300, room.settings.durationSec || 60)) * 1000;
+    room.endsAt = Date.now() + durationMs;
+
+    room.endTimeout = setTimeout(() => {
+      const activeRoom = rooms.get(cleanId);
+      if (!activeRoom || activeRoom.status !== 'playing') return;
+      activeRoom.status = 'gameover';
+      activeRoom.endsAt = null;
+      activeRoom.endTimeout = null;
+      io.to(cleanId).emit('room:state', serializeRoom(activeRoom));
+    }, durationMs + 150);
+
+    io.to(cleanId).emit('room:state', serializeRoom(room));
+  });
+
+  socket.on('room:score', (payload = {}) => {
+    const cleanId = (payload.roomId || '').trim().toUpperCase();
+    const room = rooms.get(cleanId);
+    if (!room || room.status !== 'playing') return;
+
+    const player = room.players.find((p) => p.id === socket.id);
+    if (!player) return;
+
+    if (typeof payload.score === 'number') player.score = payload.score;
+    if (typeof payload.correctCount === 'number') player.correctCount = payload.correctCount;
+    if (typeof payload.wrongCount === 'number') player.wrongCount = payload.wrongCount;
+    if (typeof payload.streak === 'number') player.streak = payload.streak;
+
+    io.to(cleanId).emit('room:state', serializeRoom(room));
+  });
+
+  socket.on('room:return-lobby', (payload = {}) => {
+    const cleanId = (payload.roomId || '').trim().toUpperCase();
+    const room = rooms.get(cleanId);
+    if (!room) return;
+    if (!room.players.some((p) => p.id === socket.id)) return;
+
+    if (room.endTimeout) {
+      clearTimeout(room.endTimeout);
+      room.endTimeout = null;
+    }
+    room.status = 'waiting';
+    room.endsAt = null;
+    io.to(cleanId).emit('room:state', serializeRoom(room));
+  });
+
+  socket.on('room:leave', () => {
+    for (const roomId of socket.rooms) {
+      if (roomId !== socket.id) {
+        socket.leave(roomId);
+      }
+    }
+    removePlayerFromAllRooms(socket.id);
+  });
+
+  socket.on('disconnect', () => {
+    removePlayerFromAllRooms(socket.id);
   });
 });
 
-// Send all other routes to your Vite app
-app.get('*', (req, res) => {
+app.get('*', (_req, res) => {
   res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Fun-Math-bee server running on port ${PORT}`);
+  console.log(`BlitzMath Bee server running on port ${PORT}`);
 });

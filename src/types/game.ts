@@ -1,4 +1,12 @@
-export type MathOperation = 'add' | 'subtract' | 'multiply' | 'divide' | 'square' | 'mixed';
+export type MathOperation =
+  | 'add'
+  | 'subtract'
+  | 'multiply'
+  | 'divide'
+  | 'square'
+  | 'mixed'
+  | 'percent'
+  | 'algebra';
 
 export type DifficultyPreset = 'easy' | 'medium' | 'hard' | 'extreme' | 'custom';
 
@@ -13,6 +21,53 @@ export interface DifficultyConfig {
   minNumber: number;
   maxNumber: number;
   allowNegatives: boolean;
+}
+
+export interface RoomSettings {
+  level: number;
+  preset: DifficultyPreset;
+  operations: MathOperation[];
+  minNumber: number;
+  maxNumber: number;
+  allowNegatives: boolean;
+  durationSec: number;
+}
+
+export interface RoomPlayer {
+  id: string;
+  name: string;
+  score: number;
+  correctCount: number;
+  wrongCount: number;
+  streak: number;
+  isHost: boolean;
+}
+
+export interface RoomState {
+  roomId: string;
+  status: 'waiting' | 'playing' | 'gameover';
+  players: RoomPlayer[];
+  settings: RoomSettings;
+  endsAt: number | null;
+}
+
+export interface MathQuestion {
+  id: string;
+  expression: string;
+  answer: number;
+  choices: number[];
+  operation: MathOperation;
+}
+
+export interface QuestionReviewItem {
+  id: string;
+  questionNumber: number;
+  expression: string;
+  operation: MathOperation;
+  correctAnswer: number;
+  userAnswer: number | null;
+  status: 'correct' | 'wrong' | 'skipped';
+  timeMs: number;
 }
 
 export interface MatchSettings {
@@ -44,14 +99,6 @@ export interface PlayerState extends PlayerConfig {
   fastestBuzzMs: number | null;
   totalBuzzMs: number;
   streak: number;
-}
-
-export interface MathQuestion {
-  id: string;
-  expression: string;
-  answer: number;
-  choices: number[];
-  operation: MathOperation;
 }
 
 export type RoundPhase = 'OPEN' | 'BUZZED' | 'RESULT';

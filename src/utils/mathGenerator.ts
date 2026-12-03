@@ -1,4 +1,4 @@
-import { DifficultyConfig, DifficultyPreset, MathOperation, MathQuestion } from '../types/game';
+import { DifficultyConfig, DifficultyPreset, MathOperation, MathQuestion, RoomSettings } from '../types/game';
 
 export interface DifficultyLevelMeta {
   level: number;
@@ -9,6 +9,25 @@ export interface DifficultyLevelMeta {
   maxNumber: number;
   allowNegatives: boolean;
 }
+
+export interface OperationMeta {
+  id: MathOperation;
+  label: string;
+  shortLabel: string;
+  symbol: string;
+  example: string;
+}
+
+export const OPERATION_CATALOG: OperationMeta[] = [
+  { id: 'add', label: 'Addition', shortLabel: 'Add', symbol: '+', example: '24 + 18' },
+  { id: 'subtract', label: 'Subtraction', shortLabel: 'Subtract', symbol: '−', example: '63 − 27' },
+  { id: 'multiply', label: 'Multiplication', shortLabel: 'Multiply', symbol: '×', example: '14 × 8' },
+  { id: 'divide', label: 'Division', shortLabel: 'Divide', symbol: '÷', example: '144 ÷ 12' },
+  { id: 'square', label: 'Powers (x² / x³)', shortLabel: 'Powers', symbol: 'x²', example: '15²' },
+  { id: 'mixed', label: 'Order of Operations', shortLabel: 'Multi-Step', symbol: '( )', example: '(6 + 5) × 4' },
+  { id: 'percent', label: 'Percentages', shortLabel: 'Percent', symbol: '%', example: '25% of 80' },
+  { id: 'algebra', label: 'Missing Value (x)', shortLabel: 'Algebra', symbol: 'x', example: '3x + 4 = 25' },
+];
 
 export const DIFFICULTY_LEVEL_TABLE: DifficultyLevelMeta[] = [
   {
@@ -41,8 +60,8 @@ export const DIFFICULTY_LEVEL_TABLE: DifficultyLevelMeta[] = [
   {
     level: 4,
     label: 'Medium',
-    description: 'Larger multiplication, division & double-digit arithmetic',
-    operations: ['add', 'subtract', 'multiply', 'divide'],
+    description: 'Double-digit arithmetic, percentages & clean division',
+    operations: ['add', 'subtract', 'multiply', 'divide', 'percent'],
     minNumber: 4,
     maxNumber: 60,
     allowNegatives: false,
@@ -50,8 +69,8 @@ export const DIFFICULTY_LEVEL_TABLE: DifficultyLevelMeta[] = [
   {
     level: 5,
     label: 'Challenging',
-    description: 'Introduces squares & occasional negative numbers',
-    operations: ['add', 'subtract', 'multiply', 'divide', 'square'],
+    description: 'Introduces powers, missing-value algebra & negative numbers',
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'algebra'],
     minNumber: 6,
     maxNumber: 95,
     allowNegatives: true,
@@ -69,7 +88,7 @@ export const DIFFICULTY_LEVEL_TABLE: DifficultyLevelMeta[] = [
     level: 7,
     label: 'Very Hard',
     description: '3-digit sums, heavy products, powers & order of operations',
-    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed'],
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
     minNumber: 15,
     maxNumber: 280,
     allowNegatives: true,
@@ -78,7 +97,7 @@ export const DIFFICULTY_LEVEL_TABLE: DifficultyLevelMeta[] = [
     level: 8,
     label: 'Brutal',
     description: '2-digit × 2-digit blitz, cubes & nested multi-step equations',
-    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed'],
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
     minNumber: 22,
     maxNumber: 450,
     allowNegatives: true,
@@ -87,7 +106,7 @@ export const DIFFICULTY_LEVEL_TABLE: DifficultyLevelMeta[] = [
     level: 9,
     label: 'Master',
     description: 'High-speed 3-digit mental math, cubes & 3-step expressions',
-    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed'],
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
     minNumber: 35,
     maxNumber: 700,
     allowNegatives: true,
@@ -96,7 +115,7 @@ export const DIFFICULTY_LEVEL_TABLE: DifficultyLevelMeta[] = [
     level: 10,
     label: 'Extreme',
     description: 'Olympiad-grade arithmetic, huge products, cubes & compound chains',
-    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed'],
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
     minNumber: 50,
     maxNumber: 999,
     allowNegatives: true,
@@ -127,6 +146,22 @@ export function buildDifficultyFromLevel(level: number): DifficultyConfig {
     minNumber: meta.minNumber,
     maxNumber: meta.maxNumber,
     allowNegatives: meta.allowNegatives,
+  };
+}
+
+export function buildRoomSettingsFromLevel(level: number, current?: Partial<RoomSettings>): RoomSettings {
+  const meta = getDifficultyMeta(level);
+  const matchedPreset = (Object.entries(PRESET_TO_LEVEL).find(([, lv]) => lv === meta.level)?.[0] ??
+    'custom') as DifficultyPreset;
+
+  return {
+    level: meta.level,
+    preset: matchedPreset,
+    operations: current?.operations && current.operations.length > 0 ? [...current.operations] : [...meta.operations],
+    minNumber: meta.minNumber,
+    maxNumber: meta.maxNumber,
+    allowNegatives: meta.allowNegatives,
+    durationSec: current?.durationSec ?? 60,
   };
 }
 
@@ -186,7 +221,7 @@ function generateChoices(correct: number, allowNegatives: boolean, level: number
   return Array.from(choices).sort(() => Math.random() - 0.5);
 }
 
-export function generateQuestion(config: DifficultyConfig): MathQuestion {
+export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | 'level' | 'minNumber' | 'maxNumber' | 'allowNegatives'>): MathQuestion {
   const ops: MathOperation[] = config.operations.length > 0 ? config.operations : ['add'];
   const op = pickRandom(ops);
   const level = Math.max(1, Math.min(10, config.level || 1));
@@ -194,7 +229,7 @@ export function generateQuestion(config: DifficultyConfig): MathQuestion {
   const minN = Math.max(1, config.minNumber);
   const maxN = Math.max(minN + 3, config.maxNumber);
 
-  const maybeNeg = (val: number, prob = 0.38): number => {
+  const maybeNeg = (val: number, prob = 0.35): number => {
     if (!config.allowNegatives) return val;
     return Math.random() < prob ? -val : val;
   };
@@ -205,7 +240,6 @@ export function generateQuestion(config: DifficultyConfig): MathQuestion {
   switch (op) {
     case 'add': {
       if (level >= 8) {
-        // 3-term addition with large numbers
         const a = maybeNeg(randInt(minN, maxN));
         const b = maybeNeg(randInt(minN, maxN));
         const c = maybeNeg(randInt(Math.round(minN * 0.5), Math.round(maxN * 0.7)));
@@ -286,7 +320,6 @@ export function generateQuestion(config: DifficultyConfig): MathQuestion {
     }
 
     case 'square': {
-      // Uses squares, and at Lv 7+ mixes in cubes & square differences!
       if (level >= 7 && Math.random() < 0.42) {
         const cubeCap = level >= 9 ? 19 : 13;
         const base = randInt(4, cubeCap);
@@ -311,7 +344,6 @@ export function generateQuestion(config: DifficultyConfig): MathQuestion {
       if (level >= 9) {
         const variant = randInt(1, 3);
         if (variant === 1) {
-          // a × b + c × d
           const a = randInt(12, 32);
           const b = randInt(6, 19);
           const c = randInt(11, 28);
@@ -319,7 +351,6 @@ export function generateQuestion(config: DifficultyConfig): MathQuestion {
           answer = a * b - c * d;
           expression = `${a} × ${b} − ${c} × ${d}`;
         } else if (variant === 2) {
-          // a² + b × c − d
           const a = randInt(11, 25);
           const b = randInt(8, 22);
           const c = randInt(6, 15);
@@ -327,7 +358,6 @@ export function generateQuestion(config: DifficultyConfig): MathQuestion {
           answer = a * a + b * c - d;
           expression = `${a}² + ${b} × ${c} − ${d}`;
         } else {
-          // (a × b + c) ÷ d (guaranteed clean integer)
           const d = randInt(6, 24);
           const q = randInt(12, 42);
           const target = d * q;
@@ -340,7 +370,6 @@ export function generateQuestion(config: DifficultyConfig): MathQuestion {
       } else if (level >= 6) {
         const variant = randInt(1, 2);
         if (variant === 1) {
-          // (a + b) × (c − d)
           const a = randInt(8, 28);
           const b = randInt(7, 25);
           const c = randInt(14, 32);
@@ -348,7 +377,6 @@ export function generateQuestion(config: DifficultyConfig): MathQuestion {
           answer = (a + b) * (c - d);
           expression = `(${a} + ${b}) × (${c} − ${d})`;
         } else {
-          // a² − b × c
           const a = randInt(9, 22);
           const b = randInt(6, 18);
           const c = randInt(4, 14);
@@ -367,6 +395,50 @@ export function generateQuestion(config: DifficultyConfig): MathQuestion {
           answer = a * c + b;
           expression = `${a} × ${c} + ${b}`;
         }
+      }
+      break;
+    }
+
+    case 'percent': {
+      const easyPercents = [10, 20, 25, 50, 75];
+      const mediumPercents = [5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 80, 90];
+      const hardPercents = [12, 15, 18, 24, 35, 45, 55, 65, 85, 120, 150];
+      const pct =
+        level >= 7
+          ? pickRandom(hardPercents)
+          : level >= 4
+            ? pickRandom(mediumPercents)
+            : pickRandom(easyPercents);
+      // Pick a base so (pct * base) / 100 is always an exact integer
+      const step = pct % 25 === 0 ? 4 : pct % 10 === 0 ? 10 : pct % 5 === 0 ? 20 : 25;
+      const mult = randInt(level >= 7 ? 3 : 1, level >= 7 ? 24 : 12);
+      const base = step * mult;
+      answer = Math.round((pct * base) / 100);
+      expression = `${pct}% of ${base}`;
+      break;
+    }
+
+    case 'algebra': {
+      // Find x in linear equations scaled by level
+      const x = maybeNeg(randInt(level >= 6 ? 4 : 2, level >= 8 ? 35 : level >= 5 ? 20 : 12), 0.25);
+      if (level <= 3) {
+        const b = randInt(3, 25);
+        const rhs = x + b;
+        answer = x;
+        expression = `x + ${b} = ${rhs}`;
+      } else if (level <= 6) {
+        const a = randInt(2, 9);
+        const b = randInt(2, 24);
+        const rhs = a * x + b;
+        answer = x;
+        expression = `${a}x + ${b} = ${rhs}`;
+      } else {
+        const a = randInt(4, 15);
+        const b = randInt(5, 45);
+        const addSign = Math.random() < 0.5;
+        const rhs = addSign ? a * x + b : a * x - b;
+        answer = x;
+        expression = addSign ? `${a}x + ${b} = ${rhs}` : `${a}x − ${b} = ${rhs}`;
       }
       break;
     }
