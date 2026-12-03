@@ -62,9 +62,14 @@ app.use(express.static(path.join(__dirname, 'dist')));
 
 io.on('connection', (socket) => {
   socket.on('room:create', (payload = {}) => {
+    const safeName = (payload.playerName || '').trim().slice(0, 20);
+    if (!safeName) {
+      socket.emit('room:error', { message: 'Please enter your name or nickname first.' });
+      return;
+    }
+
     removePlayerFromAllRooms(socket.id);
     const roomId = generateRoomCode();
-    const safeName = (payload.playerName || '').trim().slice(0, 20) || 'Player 1';
     const settings = payload.settings
       ? { ...DEFAULT_SETTINGS, ...payload.settings }
       : { ...DEFAULT_SETTINGS };
@@ -94,6 +99,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:join', (payload = {}) => {
+    const safeName = (payload.playerName || '').trim().slice(0, 20);
+    if (!safeName) {
+      socket.emit('room:error', { message: 'Please enter your name or nickname first.' });
+      return;
+    }
+
     const cleanId = (payload.roomId || '').trim().toUpperCase();
     if (!cleanId) {
       socket.emit('room:error', { message: 'Enter a valid room code.' });
@@ -107,8 +118,6 @@ io.on('connection', (socket) => {
     }
 
     removePlayerFromAllRooms(socket.id);
-    const safeName =
-      (payload.playerName || '').trim().slice(0, 20) || `Player ${room.players.length + 1}`;
 
     room.players.push({
       id: socket.id,

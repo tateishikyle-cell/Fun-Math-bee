@@ -95,9 +95,14 @@ async function startServer() {
 
   io.on('connection', (socket) => {
     socket.on('room:create', (payload: { playerName?: string; settings?: RoomSettings } = {}) => {
+      const safeName = (payload.playerName || '').trim().slice(0, 20);
+      if (!safeName) {
+        socket.emit('room:error', { message: 'Please enter your name or nickname first.' });
+        return;
+      }
+
       removePlayerFromAllRooms(socket.id, io);
       const roomId = generateRoomCode();
-      const safeName = (payload.playerName || '').trim().slice(0, 20) || 'Player 1';
       const settings: RoomSettings = payload.settings
         ? { ...DEFAULT_SETTINGS, ...payload.settings }
         : { ...DEFAULT_SETTINGS };
@@ -127,6 +132,12 @@ async function startServer() {
     });
 
     socket.on('room:join', (payload: { roomId?: string; playerName?: string } = {}) => {
+      const safeName = (payload.playerName || '').trim().slice(0, 20);
+      if (!safeName) {
+        socket.emit('room:error', { message: 'Please enter your name or nickname first.' });
+        return;
+      }
+
       const cleanId = (payload.roomId || '').trim().toUpperCase();
       if (!cleanId) {
         socket.emit('room:error', { message: 'Enter a valid room code.' });
@@ -140,8 +151,6 @@ async function startServer() {
       }
 
       removePlayerFromAllRooms(socket.id, io);
-      const safeName =
-        (payload.playerName || '').trim().slice(0, 20) || `Player ${room.players.length + 1}`;
 
       room.players.push({
         id: socket.id,

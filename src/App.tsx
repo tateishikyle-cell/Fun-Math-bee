@@ -63,9 +63,13 @@ export default function App() {
   );
   const [questionNumber, setQuestionNumber] = useState(1);
   const [inputAnswer, setInputAnswer] = useState('');
-  const [wrongFlash, setWrongFlash] = useState<string | null>(null);
+  const [lastResult, setLastResult] = useState<{
+    type: 'correct' | 'wrong' | 'skipped';
+    message: string;
+  } | null>(null);
   const [reviewItems, setReviewItems] = useState<QuestionReviewItem[]>([]);
 
+  const nicknameRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const questionStartedAtRef = useRef<number>(Date.now());
   const prevStatusRef = useRef<string | null>(null);
@@ -81,7 +85,7 @@ export default function App() {
     setQuestionNumber(1);
     setReviewItems([]);
     setInputAnswer('');
-    setWrongFlash(null);
+    setLastResult(null);
     setQuestion(generateQuestion(settingsToUse));
     questionStartedAtRef.current = Date.now();
     lastSoundSecRef.current = -1;
@@ -167,17 +171,34 @@ export default function App() {
     soundFX.setMuted(next);
   };
 
+  const requireNickname = (): string | null => {
+    const trimmed = playerName.trim();
+    if (!trimmed) {
+      setRoomError('Please enter your name or nickname before joining or starting a match.');
+      if (screen !== 'lobby') {
+        setScreen('lobby');
+      }
+      window.setTimeout(() => nicknameRef.current?.focus(), 20);
+      return null;
+    }
+    return trimmed;
+  };
+
   const handleCreateRoom = () => {
+    const validName = requireNickname();
+    if (!validName) return;
     setRoomError(null);
     prevStatusRef.current = null;
     socketRef.current?.emit('room:create', {
-      playerName: playerName.trim() || 'Player 1',
+      playerName: validName,
       settings: localSettings,
     });
   };
 
   const handleJoinRoom = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const validName = requireNickname();
+    if (!validName) return;
     const cleanCode = joinCodeInput.trim().toUpperCase();
     if (!cleanCode) {
       setRoomError('Enter a room code to join.');
@@ -187,11 +208,13 @@ export default function App() {
     prevStatusRef.current = null;
     socketRef.current?.emit('room:join', {
       roomId: cleanCode,
-      playerName: playerName.trim() || 'Player 2',
+      playerName: validName,
     });
   };
 
   const handleEnterSoloSetup = () => {
+    const validName = requireNickname();
+    if (!validName) return;
     setRoomError(null);
     setRoomState(null);
     prevStatusRef.current = null;
@@ -211,6 +234,8 @@ export default function App() {
   };
 
   const handleStartMatch = () => {
+    const validName = requireNickname();
+    if (!validName) return;
     if (isSolo) {
       const targetEnd = Date.now() + localSettings.durationSec * 1000;
       beginLocalMatchState(localSettings, targetEnd);
@@ -282,10 +307,14 @@ export default function App() {
       setCorrectCount(nextCorrect);
       setStreak(nextStreak);
       setInputAnswer('');
-      setWrongFlash(null);
+      setLastResult({
+        type: 'correct',
+        message: `Correct! ${question.shortSummary ?? question.expression} = ${question.answer} (+1 pt)`,
+      });
       setQuestionNumber((n) => n + 1);
       setQuestion(generateQuestion(activeSettings));
       questionStartedAtRef.current = Date.now();
+      inputRef.current?.focus();
 
       if (!isSolo && roomState) {
         socketRef.current?.emit('room:score', {
@@ -299,7 +328,10 @@ export default function App() {
     } else if (status === 'skipped') {
       setStreak(0);
       setInputAnswer('');
-      setWrongFlash(null);
+      setLastResult({
+        type: 'skipped',
+        message: `Skipped: ${question.shortSummary ?? question.expression} = ${question.answer}`,
+      });
       setQuestionNumber((n) => n + 1);
       setQuestion(generateQuestion(activeSettings));
       questionStartedAtRef.current = Date.now();
@@ -316,17 +348,25 @@ export default function App() {
       }
     } else {
       soundFX.playWrong();
+      const nextScore = myScore - 1;
       const nextWrong = wrongCount + 1;
+      setMyScore(nextScore);
       setWrongCount(nextWrong);
       setStreak(0);
-      setWrongFlash(`${userVal} is not right — try again or skip`);
+      setLastResult({
+        type: 'wrong',
+        message: `Wrong (${userVal}) — Answer was ${question.answer} (−1 pt)`,
+      });
       setInputAnswer('');
+      setQuestionNumber((n) => n + 1);
+      setQuestion(generateQuestion(activeSettings));
+      questionStartedAtRef.current = Date.now();
       inputRef.current?.focus();
 
       if (!isSolo && roomState) {
         socketRef.current?.emit('room:score', {
           roomId: roomState.roomId,
-          score: myScore,
+          score: nextScore,
           correctCount,
           wrongCount: nextWrong,
           streak: 0,
@@ -338,13 +378,6 @@ export default function App() {
   const handleAnswerInput = (val: string) => {
     if (!/^-?\d*$/.test(val)) return;
     setInputAnswer(val);
-    setWrongFlash(null);
-
-    if (val === '' || val === '-') return;
-    const parsed = Number(val);
-    if (!Number.isNaN(parsed) && parsed === question.answer) {
-      recordAnswerAndAdvance('correct', parsed);
-    }
   };
 
   const handleManualSubmit = (e: React.FormEvent) => {
@@ -472,16 +505,26 @@ export default function App() {
 
               <div>
                 <label htmlFor="nickname-input" className="block text-xs font-semibold text-slate-300 mb-2">
-                  Your Nickname
+                  Your Name / Nickname <span className="text-amber-400">(Required)</span>
                 </label>
                 <input
+                  ref={nicknameRef}
                   id="nickname-input"
                   type="text"
                   maxLength={20}
-                  placeholder="Enter your name"
+                  placeholder="Enter your name or nickname"
                   value={playerName}
-                  onChange={(e) => setPlayerName(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#0B1120] px-4 py-3 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                  onChange={(e) => {
+                    setPlayerName(e.target.value);
+                    if (roomError && e.target.value.trim()) {
+                      setRoomError(null);
+                    }
+                  }}
+                  className={`w-full rounded-xl border bg-[#0B1120] px-4 py-3 text-sm font-semibold text-white placeholder-slate-500 focus:outline-none ${
+                    roomError && !playerName.trim()
+                      ? 'border-rose-500 focus:border-rose-400'
+                      : 'border-white/15 focus:border-amber-400'
+                  }`}
                 />
               </div>
 
@@ -595,7 +638,7 @@ export default function App() {
                 <div>
                   <div className="flex items-center justify-between text-xs font-semibold text-slate-400 mb-3">
                     <span>Players in Room ({roomState.players.length})</span>
-                    <span>1 pt / correct</span>
+                    <span>+1 right / −1 wrong</span>
                   </div>
                   <div className="divide-y divide-white/10">
                     {roomState.players.map((p) => {
@@ -673,7 +716,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Scoreboard Strip */}
+          {/* Scoreboard Strip — Name on top, numbers clearly below the name */}
           {!isSolo && roomState ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {sortedRoomPlayers.map((p) => {
@@ -687,43 +730,59 @@ export default function App() {
                         : 'border-white/10 bg-[#131C2E]'
                     }`}
                   >
-                    <div className="truncate text-xs font-semibold text-slate-400">
+                    <div className="truncate text-sm font-bold text-white">
                       {p.name} {isMe ? '(You)' : ''}
                     </div>
-                    <div className="mt-1 flex items-baseline justify-between">
-                      <span className="font-mono text-2xl font-extrabold text-white tabular-nums">
-                        {p.score}
-                      </span>
-                      <span className="font-mono text-xs text-slate-400 tabular-nums">
-                        {p.streak >= 2 ? `${p.streak} streak` : `${p.correctCount} right`}
-                      </span>
+                    <div className="mt-2 font-mono text-3xl font-extrabold text-amber-400 tabular-nums">
+                      {p.score} <span className="text-xs font-semibold text-slate-400">{Math.abs(p.score) === 1 ? 'pt' : 'pts'}</span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 font-mono text-xs text-slate-400 tabular-nums">
+                      <span className="text-emerald-400">{p.correctCount} right</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-rose-400">{p.wrongCount} wrong</span>
                     </div>
                   </div>
                 );
               })}
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-4 rounded-xl border border-white/10 bg-[#131C2E] p-4 text-center">
-              <div>
-                <div className="text-xs text-slate-400">Score</div>
-                <div className="font-mono text-2xl font-extrabold text-amber-400 tabular-nums">
-                  {myScore}
+            <div className="rounded-xl border border-white/10 bg-[#131C2E] p-5">
+              <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-3">
+                <div className="text-base font-extrabold text-white truncate">
+                  {playerName.trim()}
                 </div>
-              </div>
-              <div>
-                <div className="text-xs text-slate-400">Streak</div>
-                <div className="font-mono text-2xl font-extrabold text-emerald-400 tabular-nums">
-                  {streak}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-slate-400">Time</div>
                 <div
-                  className={`font-mono text-2xl font-extrabold tabular-nums ${
+                  className={`font-mono text-xl font-extrabold tabular-nums ${
                     timeLeft <= 10 ? 'text-rose-400' : 'text-white'
                   }`}
                 >
                   {timeLeft}s
+                </div>
+              </div>
+              <div className="mt-3 grid grid-cols-4 gap-4 text-center">
+                <div>
+                  <div className="text-xs text-slate-400">Points</div>
+                  <div className="mt-0.5 font-mono text-2xl font-extrabold text-amber-400 tabular-nums">
+                    {myScore}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-400">Correct</div>
+                  <div className="mt-0.5 font-mono text-2xl font-extrabold text-emerald-400 tabular-nums">
+                    {correctCount}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-400">Wrong</div>
+                  <div className="mt-0.5 font-mono text-2xl font-extrabold text-rose-400 tabular-nums">
+                    {wrongCount}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-400">Streak</div>
+                  <div className="mt-0.5 font-mono text-2xl font-extrabold text-sky-400 tabular-nums">
+                    {streak}
+                  </div>
                 </div>
               </div>
             </div>
@@ -755,13 +814,9 @@ export default function App() {
                 inputMode="numeric"
                 value={inputAnswer}
                 onChange={(e) => handleAnswerInput(e.target.value)}
-                placeholder="Answer"
-                aria-label="Enter answer"
-                className={`flex-1 rounded-xl border-2 bg-[#0B1120] px-4 py-3.5 text-center font-mono text-3xl font-extrabold text-white placeholder-slate-600 focus:outline-none ${
-                  wrongFlash
-                    ? 'border-rose-500'
-                    : 'border-white/20 focus:border-amber-400'
-                }`}
+                placeholder="Final answer"
+                aria-label="Enter final answer"
+                className="flex-1 rounded-xl border-2 border-white/20 bg-[#0B1120] px-4 py-3.5 text-center font-mono text-3xl font-extrabold text-white placeholder-slate-600 focus:border-amber-400 focus:outline-none"
               />
               <button
                 type="submit"
@@ -785,8 +840,22 @@ export default function App() {
               </p>
             )}
 
-            {wrongFlash && (
-              <p className="mt-2 text-xs font-semibold text-rose-400">{wrongFlash}</p>
+            <p className="mt-2 text-xs text-slate-500">
+              Press Check or Enter to lock in your final answer (+1 pt right, −1 pt wrong).
+            </p>
+
+            {lastResult && (
+              <p
+                className={`mt-3 text-xs font-semibold ${
+                  lastResult.type === 'correct'
+                    ? 'text-emerald-400'
+                    : lastResult.type === 'wrong'
+                      ? 'text-rose-400'
+                      : 'text-amber-300'
+                }`}
+              >
+                {lastResult.message}
+              </p>
             )}
           </section>
         </main>
@@ -818,7 +887,7 @@ export default function App() {
                         #{idx + 1} · {p.name}
                       </div>
                       <div className="mt-1 font-mono text-2xl font-extrabold text-amber-400 tabular-nums">
-                        {p.score} {p.score === 1 ? 'pt' : 'pts'}
+                        {p.score} {Math.abs(p.score) === 1 ? 'pt' : 'pts'}
                       </div>
                       <div className="mt-0.5 text-xs text-slate-400 tabular-nums">
                         {p.correctCount} right · {p.wrongCount} wrong
@@ -832,13 +901,15 @@ export default function App() {
                 <h1 className="mt-4 text-3xl font-extrabold text-white sm:text-4xl">
                   Round Complete
                 </h1>
-                <p className="mt-2 text-base text-slate-400">
-                  You scored{' '}
-                  <span className="font-mono font-bold text-amber-400 tabular-nums">
-                    {myScore}
-                  </span>{' '}
-                  {myScore === 1 ? 'point' : 'points'} in {activeSettings.durationSec} seconds.
-                </p>
+                <div className="mx-auto mt-5 max-w-xs rounded-xl border border-white/10 bg-[#0B1120] p-4">
+                  <div className="text-sm font-bold text-white truncate">{playerName.trim()}</div>
+                  <div className="mt-1.5 font-mono text-3xl font-extrabold text-amber-400 tabular-nums">
+                    {myScore} {Math.abs(myScore) === 1 ? 'pt' : 'pts'}
+                  </div>
+                  <div className="mt-1 text-xs text-slate-400 tabular-nums">
+                    {correctCount} right · {wrongCount} wrong · {activeSettings.durationSec}s
+                  </div>
+                </div>
               </>
             )}
 
