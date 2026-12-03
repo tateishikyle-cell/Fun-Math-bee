@@ -6,7 +6,8 @@ export type MathOperation =
   | 'square'
   | 'mixed'
   | 'percent'
-  | 'algebra';
+  | 'algebra'
+  | 'word';
 
 export type DifficultyPreset = 'easy' | 'medium' | 'hard' | 'extreme' | 'custom';
 
@@ -57,12 +58,17 @@ export interface MathQuestion {
   answer: number;
   choices: number[];
   operation: MathOperation;
+  promptType?: 'equation' | 'word';
+  unit?: string;
+  shortSummary?: string;
 }
 
 export interface QuestionReviewItem {
   id: string;
   questionNumber: number;
   expression: string;
+  shortSummary?: string;
+  unit?: string;
   operation: MathOperation;
   correctAnswer: number;
   userAnswer: number | null;

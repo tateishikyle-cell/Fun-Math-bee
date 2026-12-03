@@ -177,8 +177,11 @@ export function PostMatchReview({ items, onPracticeMissedTopics }: PostMatchRevi
 
                   <div className="min-w-0">
                     <div className="font-mono font-bold text-white tabular-nums">
-                      {item.expression} ={' '}
-                      <span className="text-emerald-400">{item.correctAnswer}</span>
+                      {item.shortSummary ?? item.expression} ={' '}
+                      <span className="text-emerald-400">
+                        {item.correctAnswer}
+                        {item.unit ? ` ${item.unit}` : ''}
+                      </span>
                     </div>
                     <div className="text-xs text-slate-400">
                       Q{item.questionNumber} · {topicMeta?.label ?? item.operation} ·{' '}

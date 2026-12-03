@@ -225,7 +225,36 @@ export function DifficultyAndTopicsPanel({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={settings.operations.includes('word')}
+              onClick={() => {
+                const hasWord = settings.operations.includes('word');
+                if (hasWord) {
+                  const remaining = settings.operations.filter((op) => op !== 'word');
+                  onChange({
+                    ...settings,
+                    preset: 'custom',
+                    operations: remaining.length > 0 ? remaining : ['add', 'subtract', 'multiply', 'divide'],
+                  });
+                } else {
+                  onChange({
+                    ...settings,
+                    preset: 'custom',
+                    operations: [...settings.operations, 'word'],
+                  });
+                }
+              }}
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                settings.operations.includes('word')
+                  ? 'border-amber-400 bg-amber-400 text-slate-950'
+                  : 'border-white/10 bg-[#0B1120] text-slate-300 hover:border-white/25 hover:text-white'
+              }`}
+            >
+              Word Problems: {settings.operations.includes('word') ? 'On' : 'Off'}
+            </button>
             <button
               type="button"
               disabled={disabled}
@@ -253,6 +282,7 @@ export function DifficultyAndTopicsPanel({
                 key={topic.id}
                 type="button"
                 disabled={disabled}
+                aria-pressed={active}
                 onClick={() => toggleOperation(topic.id)}
                 className={`flex items-center justify-between rounded-xl border px-3.5 py-3 text-left transition-colors ${
                   active
@@ -321,20 +351,31 @@ export function DifficultyAndTopicsPanel({
         </div>
 
         {/* Sample Preview */}
-        <div className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#0B1120] px-4 py-3">
-          <div className="min-w-0">
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-white/10 bg-[#0B1120] px-4 py-3">
+          <div className="min-w-0 flex-1">
             <span className="block text-xs text-slate-400">
               Live Question Preview ·{' '}
               {OPERATION_CATALOG.find((o) => o.id === sampleQuestion.operation)?.label}
             </span>
-            <span className="font-mono text-lg font-extrabold text-white tabular-nums">
-              {sampleQuestion.expression} = {sampleQuestion.answer}
-            </span>
+            {sampleQuestion.promptType === 'word' ? (
+              <div className="mt-1 space-y-1">
+                <p className="text-xs leading-relaxed text-slate-200">
+                  {sampleQuestion.expression}
+                </p>
+                <p className="font-mono text-xs font-bold text-emerald-400 tabular-nums">
+                  ANSWER: {sampleQuestion.answer} {sampleQuestion.unit ?? ''}
+                </p>
+              </div>
+            ) : (
+              <span className="font-mono text-lg font-extrabold text-white tabular-nums">
+                {sampleQuestion.expression} = {sampleQuestion.answer}
+              </span>
+            )}
           </div>
           <button
             type="button"
             onClick={() => setSampleQuestion(generateQuestion(settings))}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 self-start sm:self-center rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>New Sample</span>

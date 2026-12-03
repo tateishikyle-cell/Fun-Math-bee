@@ -262,6 +262,8 @@ export default function App() {
       id: `${question.id}-${Date.now()}`,
       questionNumber,
       expression: question.expression,
+      shortSummary: question.shortSummary,
+      unit: question.unit,
       operation: question.operation,
       correctAnswer: question.answer,
       userAnswer: userVal,
@@ -733,9 +735,15 @@ export default function App() {
               {currentTopicMeta?.label ?? 'Arithmetic'}
             </div>
 
-            <div className="mt-4 font-mono text-4xl font-extrabold tracking-tight text-white sm:text-6xl tabular-nums">
-              {question.expression}
-            </div>
+            {question.promptType === 'word' ? (
+              <p className="mx-auto mt-4 max-w-2xl text-lg font-semibold leading-relaxed text-slate-100 sm:text-xl">
+                {question.expression}
+              </p>
+            ) : (
+              <div className="mt-4 font-mono text-4xl font-extrabold tracking-tight text-white sm:text-6xl tabular-nums">
+                {question.expression}
+              </div>
+            )}
 
             <form
               onSubmit={handleManualSubmit}
@@ -771,8 +779,14 @@ export default function App() {
               </button>
             </form>
 
+            {question.unit && (
+              <p className="mt-3 text-xs font-medium text-slate-400">
+                Enter number in <span className="font-semibold text-slate-200">{question.unit}</span>
+              </p>
+            )}
+
             {wrongFlash && (
-              <p className="mt-3 text-xs font-semibold text-rose-400">{wrongFlash}</p>
+              <p className="mt-2 text-xs font-semibold text-rose-400">{wrongFlash}</p>
             )}
           </section>
         </main>

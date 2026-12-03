@@ -27,6 +27,7 @@ export const OPERATION_CATALOG: OperationMeta[] = [
   { id: 'mixed', label: 'Order of Operations', shortLabel: 'Multi-Step', symbol: '( )', example: '(6 + 5) × 4' },
   { id: 'percent', label: 'Percentages', shortLabel: 'Percent', symbol: '%', example: '25% of 80' },
   { id: 'algebra', label: 'Missing Value (x)', shortLabel: 'Algebra', symbol: 'x', example: '3x + 4 = 25' },
+  { id: 'word', label: 'Word Problems (All Kinds)', shortLabel: 'Word', symbol: 'W', example: 'Speed, $, % & geometry' },
 ];
 
 export const DIFFICULTY_LEVEL_TABLE: DifficultyLevelMeta[] = [
@@ -442,6 +443,298 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
       }
       break;
     }
+
+    case 'word': {
+      const units = ['meters', 'centimeters', 'feet', 'inches'];
+      const u = pickRandom(units);
+      const sqUnit = u === 'feet' ? 'square feet' : `square ${u}`;
+      const cuUnit = u === 'feet' ? 'cubic feet' : `cubic ${u}`;
+      const names = ['Maya', 'Leo', 'Sofia', 'Noah', 'Elena', 'Marcus', 'Aria', 'Liam'];
+      const n1 = pickRandom(names);
+      const n2 = pickRandom(names.filter((n) => n !== n1));
+
+      const templates: Array<() => { expr: string; ans: number; unit: string; summary: string }> = [];
+
+      // 1. Triangle Area (Geometry)
+      templates.push(() => {
+        const minDim = level >= 7 ? 9 : level >= 4 ? 5 : 3;
+        const maxDim = level >= 8 ? 36 : level >= 5 ? 20 : 12;
+        const base = randInt(minDim, maxDim);
+        let height = randInt(minDim, maxDim);
+        if ((base * height) % 2 !== 0) {
+          height += 1;
+        }
+        const area = (base * height) / 2;
+        return {
+          expr: `A triangle has a base length of ${base} ${u} and a height of ${height} ${u}. Given that the area of a triangle can be determined by multiplying one-half times the length of the base times the height, calculate the area of the triangle.`,
+          ans: area,
+          unit: sqUnit,
+          summary: `Triangle area: ½ × ${base} × ${height}`,
+        };
+      });
+
+      // 2. Distance, Speed & Time (Motion)
+      templates.push(() => {
+        const speed = randInt(level >= 7 ? 45 : 25, level >= 7 ? 85 : 65);
+        const hours = randInt(level >= 6 ? 3 : 2, level >= 8 ? 9 : 6);
+        const findTime = Math.random() < 0.45;
+        const distance = speed * hours;
+        if (findTime) {
+          return {
+            expr: `A train travels at a steady speed of ${speed} miles per hour for a total distance of ${distance} miles. Given that time equals distance divided by speed, how many hours does the trip take?`,
+            ans: hours,
+            unit: 'hours',
+            summary: `Travel time: ${distance} ÷ ${speed}`,
+          };
+        }
+        return {
+          expr: `A cyclist rides at a constant speed of ${speed} kilometers per hour for ${hours} hours. Calculate the total distance traveled.`,
+          ans: distance,
+          unit: 'kilometers',
+          summary: `Distance: ${speed} × ${hours}`,
+        };
+      });
+
+      // 3. Shopping, Total Cost & Change (Money)
+      templates.push(() => {
+        const item = pickRandom(['notebooks', 'tickets', 'sandwiches', 'books', 'plants']);
+        const price = randInt(level >= 6 ? 7 : 3, level >= 8 ? 24 : 14);
+        const qty = randInt(level >= 6 ? 4 : 2, level >= 8 ? 14 : 8);
+        const cost = price * qty;
+        const billOptions = [20, 50, 100, 150, 200, 300, 500];
+        const paid = billOptions.find((b) => b >= cost + 5) ?? cost + 20;
+        if (Math.random() < 0.5) {
+          return {
+            expr: `${n1} buys ${qty} ${item} at $${price} each and pays with $${paid}. How much change should ${n1} receive?`,
+            ans: paid - cost,
+            unit: 'dollars',
+            summary: `Change: $${paid} − (${qty} × $${price})`,
+          };
+        }
+        const extra = randInt(4, 25);
+        return {
+          expr: `${n1} buys ${qty} ${item} that cost $${price} each, plus a single tote bag for $${extra}. What is the total cost?`,
+          ans: cost + extra,
+          unit: 'dollars',
+          summary: `Total cost: (${qty} × $${price}) + $${extra}`,
+        };
+      });
+
+      // 4. Discount & Sale Price (Percentages)
+      templates.push(() => {
+        const pct = pickRandom(level >= 6 ? [15, 20, 25, 30, 35, 40] : [10, 20, 25, 50]);
+        const step = pct % 25 === 0 ? 4 : pct % 10 === 0 ? 10 : 20;
+        const origPrice = step * randInt(level >= 7 ? 5 : 2, level >= 7 ? 16 : 9);
+        const discount = Math.round((origPrice * pct) / 100);
+        const finalPrice = origPrice - discount;
+        return {
+          expr: `A jacket normally priced at $${origPrice} is on sale for ${pct}% off. What is the final sale price of the jacket?`,
+          ans: finalPrice,
+          unit: 'dollars',
+          summary: `Sale price: $${origPrice} − ${pct}%`,
+        };
+      });
+
+      // 5. Work Rate & Production
+      templates.push(() => {
+        const rate = randInt(level >= 6 ? 12 : 4, level >= 8 ? 35 : 18);
+        const mins = randInt(level >= 6 ? 6 : 3, level >= 8 ? 18 : 12);
+        if (level >= 6 && Math.random() < 0.5) {
+          const rate2 = randInt(8, 25);
+          return {
+            expr: `Machine A produces ${rate} parts per minute and Machine B produces ${rate2} parts per minute. Working together for ${mins} minutes, how many total parts do both machines produce?`,
+            ans: (rate + rate2) * mins,
+            unit: 'parts',
+            summary: `Combined work: (${rate} + ${rate2}) × ${mins}`,
+          };
+        }
+        return {
+          expr: `A bakery oven bakes ${rate} loaves of bread every hour. How many loaves will it bake in ${mins} hours?`,
+          ans: rate * mins,
+          unit: 'loaves',
+          summary: `Total loaves: ${rate} × ${mins}`,
+        };
+      });
+
+      // 6. Ratios & Recipe Scaling
+      templates.push(() => {
+        const baseItems = randInt(2, 6);
+        const factor = randInt(level >= 6 ? 4 : 2, level >= 8 ? 14 : 7);
+        const baseBatch = randInt(4, 12);
+        const targetBatch = baseBatch * factor;
+        return {
+          expr: `A recipe uses ${baseItems} cups of flour to make ${baseBatch} muffins. At this same rate, how many cups of flour are needed to make ${targetBatch} muffins?`,
+          ans: baseItems * factor,
+          unit: 'cups',
+          summary: `Scaled recipe: ${baseItems} × (${targetBatch} ÷ ${baseBatch})`,
+        };
+      });
+
+      // 7. Time & Unit Conversions
+      templates.push(() => {
+        const hours = randInt(2, level >= 7 ? 12 : 6);
+        const extraMins = randInt(5, 55);
+        return {
+          expr: `A movie marathon lasts ${hours} hours and ${extraMins} minutes. Given that there are 60 minutes in 1 hour, what is the total length in minutes?`,
+          ans: hours * 60 + extraMins,
+          unit: 'minutes',
+          summary: `Total minutes: (${hours} × 60) + ${extraMins}`,
+        };
+      });
+
+      // 8. Combinations & Counting Outcomes
+      templates.push(() => {
+        const shirts = randInt(3, level >= 7 ? 14 : 8);
+        const pants = randInt(3, level >= 7 ? 12 : 7);
+        if (level >= 6) {
+          const shoes = randInt(2, 5);
+          return {
+            expr: `${n1} has ${shirts} shirts, ${pants} pairs of pants, and ${shoes} pairs of shoes. How many different outfits (1 shirt, 1 pair of pants, and 1 pair of shoes) can ${n1} wear?`,
+            ans: shirts * pants * shoes,
+            unit: 'outfits',
+            summary: `Outfits: ${shirts} × ${pants} × ${shoes}`,
+          };
+        }
+        return {
+          expr: `An ice cream shop offers ${shirts} flavors and ${pants} different toppings. How many combinations of 1 flavor and 1 topping can you order?`,
+          ans: shirts * pants,
+          unit: 'combinations',
+          summary: `Combos: ${shirts} × ${pants}`,
+        };
+      });
+
+      // 9. Averages & Missing Test Score (Level 4+)
+      if (level >= 4) {
+        templates.push(() => {
+          const targetAvg = randInt(78, 94);
+          const s1 = targetAvg + randInt(-6, 4);
+          const s2 = targetAvg + randInt(-5, 5);
+          const s3 = targetAvg + randInt(-4, 6);
+          const needed = targetAvg * 4 - (s1 + s2 + s3);
+          if (needed >= 50 && needed <= 100) {
+            return {
+              expr: `${n1}'s first 3 quiz scores are ${s1}, ${s2}, and ${s3}. What score does ${n1} need on the 4th quiz so the average of all 4 quizzes is ${targetAvg}?`,
+              ans: needed,
+              unit: 'points',
+              summary: `4th score: (4 × ${targetAvg}) − (${s1} + ${s2} + ${s3})`,
+            };
+          }
+          const avgBase = randInt(12, 45);
+          const d1 = randInt(2, 9);
+          return {
+            expr: `Three boxes weigh ${avgBase - d1} pounds, ${avgBase} pounds, and ${avgBase + d1} pounds. What is the average weight of a box?`,
+            ans: avgBase,
+            unit: 'pounds',
+            summary: `Average weight: (${avgBase - d1} + ${avgBase} + ${avgBase + d1}) ÷ 3`,
+          };
+        });
+      }
+
+      // 10. Sum & Difference / Consecutive Integers Puzzle (Level 5+)
+      if (level >= 5) {
+        templates.push(() => {
+          if (Math.random() < 0.5) {
+            const middle = randInt(level >= 8 ? 25 : 8, level >= 8 ? 95 : 35);
+            const sum = middle * 3;
+            return {
+              expr: `The sum of three consecutive whole numbers is ${sum}. What is the largest of the three numbers?`,
+              ans: middle + 1,
+              unit: '',
+              summary: `Largest of 3 consecutive summing to ${sum}`,
+            };
+          }
+          const smaller = randInt(8, level >= 8 ? 55 : 25);
+          const diff = randInt(4, level >= 8 ? 30 : 16);
+          const larger = smaller + diff;
+          const sum = smaller + larger;
+          return {
+            expr: `The sum of two numbers is ${sum}, and their difference is ${diff}. What is the larger number?`,
+            ans: larger,
+            unit: '',
+            summary: `Larger number: (${sum} + ${diff}) ÷ 2`,
+          };
+        });
+      }
+
+      // 11. Age Word Problem (Level 5+)
+      if (level >= 5) {
+        templates.push(() => {
+          const younger = randInt(5, 18);
+          const mult = randInt(2, 4);
+          const older = younger * mult;
+          const yearsAhead = randInt(3, 12);
+          return {
+            expr: `${n1} is ${mult} times as old as ${n2}. If ${n2} is ${younger} years old today, how old will ${n1} be in ${yearsAhead} years?`,
+            ans: older + yearsAhead,
+            unit: 'years old',
+            summary: `${n1}'s future age: (${mult} × ${younger}) + ${yearsAhead}`,
+          };
+        });
+      }
+
+      // 12. Rectangle Area & Prism Volume & Pythagorean (Level 5+)
+      templates.push(() => {
+        const minSide = level >= 7 ? 12 : level >= 4 ? 6 : 3;
+        const maxSide = level >= 8 ? 40 : level >= 5 ? 24 : 12;
+        const length = randInt(minSide, maxSide);
+        const width = randInt(minSide, Math.max(minSide + 2, Math.round(maxSide * 0.75)));
+        return {
+          expr: `A rectangular courtyard has a length of ${length} ${u} and a width of ${width} ${u}. Given that area equals length times width, calculate its area.`,
+          ans: length * width,
+          unit: sqUnit,
+          summary: `Rectangle area: ${length} × ${width}`,
+        };
+      });
+
+      if (level >= 6) {
+        templates.push(() => {
+          const l = randInt(4, level >= 9 ? 16 : 10);
+          const w = randInt(3, level >= 9 ? 12 : 8);
+          const h = randInt(2, level >= 9 ? 10 : 7);
+          return {
+            expr: `A cargo crate is ${l} ${u} long, ${w} ${u} wide, and ${h} ${u} tall. Calculate its total volume.`,
+            ans: l * w * h,
+            unit: cuUnit,
+            summary: `Crate volume: ${l} × ${w} × ${h}`,
+          };
+        });
+      }
+
+      if (level >= 7) {
+        templates.push(() => {
+          const triples: [number, number, number][] = [
+            [3, 4, 5],
+            [5, 12, 13],
+            [8, 15, 17],
+            [7, 24, 25],
+          ];
+          const [ba, bb, bc] = pickRandom(triples);
+          const scale = level >= 9 ? randInt(2, 4) : randInt(1, 2);
+          const a = ba * scale;
+          const b = bb * scale;
+          const c = bc * scale;
+          return {
+            expr: `A ladder leans against a wall forming a right triangle with a base of ${a} ${u} and a height of ${b} ${u}. Given that a² + b² = c², calculate the length of the ladder c.`,
+            ans: c,
+            unit: u,
+            summary: `Ladder length: √(${a}² + ${b}²)`,
+          };
+        });
+      }
+
+      const chosen = pickRandom(templates)();
+
+      return {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        expression: chosen.expr,
+        answer: chosen.ans,
+        choices: generateChoices(chosen.ans, false, level),
+        operation: 'word',
+        promptType: 'word',
+        unit: chosen.unit || undefined,
+        shortSummary: chosen.summary,
+      };
+    }
   }
 
   return {
@@ -450,5 +743,6 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
     answer,
     choices: generateChoices(answer, config.allowNegatives || answer < 0, level),
     operation: op,
+    promptType: 'equation',
   };
 }
