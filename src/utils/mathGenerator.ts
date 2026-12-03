@@ -121,17 +121,110 @@ export const DIFFICULTY_LEVEL_TABLE: DifficultyLevelMeta[] = [
     maxNumber: 999,
     allowNegatives: true,
   },
+  {
+    level: 11,
+    label: 'Grandmaster',
+    description: '4-digit sums, heavy 2-digit × 2-digit blitz & multi-term chains',
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
+    minNumber: 75,
+    maxNumber: 1500,
+    allowNegatives: true,
+  },
+  {
+    level: 12,
+    label: 'Relentless',
+    description: 'Large 4-digit arithmetic, 3-digit × 2-digit products & high squares',
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
+    minNumber: 100,
+    maxNumber: 2200,
+    allowNegatives: true,
+  },
+  {
+    level: 13,
+    label: 'Insane',
+    description: 'Fast 3-digit products, large cubes & multi-step algebra',
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
+    minNumber: 140,
+    maxNumber: 3000,
+    allowNegatives: true,
+  },
+  {
+    level: 14,
+    label: 'Savage',
+    description: 'Massive dividends, 4-term chains & advanced order of operations',
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
+    minNumber: 180,
+    maxNumber: 4000,
+    allowNegatives: true,
+  },
+  {
+    level: 15,
+    label: 'Nightmare',
+    description: 'Tournament blitz with 4-digit sums, cubes & 4th powers',
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
+    minNumber: 240,
+    maxNumber: 5200,
+    allowNegatives: true,
+  },
+  {
+    level: 16,
+    label: 'Apex',
+    description: '3-digit × 2-digit & 3-digit squaring under clock pressure',
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
+    minNumber: 320,
+    maxNumber: 6800,
+    allowNegatives: true,
+  },
+  {
+    level: 17,
+    label: 'Titan',
+    description: 'High-volume mental calculation, nested brackets & tough algebra',
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
+    minNumber: 420,
+    maxNumber: 8500,
+    allowNegatives: true,
+  },
+  {
+    level: 18,
+    label: 'Supernova',
+    description: '5-digit arithmetic, 3-digit × 3-digit products & deep chains',
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
+    minNumber: 550,
+    maxNumber: 11000,
+    allowNegatives: true,
+  },
+  {
+    level: 19,
+    label: 'Mythic',
+    description: 'Human-calculator speed rounds with huge powers & compounds',
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
+    minNumber: 750,
+    maxNumber: 15000,
+    allowNegatives: true,
+  },
+  {
+    level: 20,
+    label: 'Transcendent',
+    description: 'Maximum Lv. 20 overdrive: massive products, 4th powers, chains & algebra',
+    operations: ['add', 'subtract', 'multiply', 'divide', 'square', 'mixed', 'percent', 'algebra'],
+    minNumber: 1000,
+    maxNumber: 25000,
+    allowNegatives: true,
+  },
 ];
+
+export const MAX_DIFFICULTY_LEVEL = DIFFICULTY_LEVEL_TABLE.length;
 
 export const PRESET_TO_LEVEL: Record<Exclude<DifficultyPreset, 'custom'>, number> = {
   easy: 2,
   medium: 4,
   hard: 7,
   extreme: 10,
+  insane: 20,
 };
 
 export function getDifficultyMeta(level: number): DifficultyLevelMeta {
-  const clamped = Math.max(1, Math.min(10, Math.round(level)));
+  const clamped = Math.max(1, Math.min(MAX_DIFFICULTY_LEVEL, Math.round(level)));
   return DIFFICULTY_LEVEL_TABLE[clamped - 1];
 }
 
@@ -171,6 +264,7 @@ export const DIFFICULTY_PRESETS: Record<Exclude<DifficultyPreset, 'custom'>, Dif
   medium: buildDifficultyFromLevel(PRESET_TO_LEVEL.medium),
   hard: buildDifficultyFromLevel(PRESET_TO_LEVEL.hard),
   extreme: buildDifficultyFromLevel(PRESET_TO_LEVEL.extreme),
+  insane: buildDifficultyFromLevel(PRESET_TO_LEVEL.insane),
 };
 
 function randInt(min: number, max: number): number {
@@ -190,9 +284,11 @@ function formatOperand(n: number): string {
 function generateChoices(correct: number, allowNegatives: boolean, level: number): number[] {
   const choices = new Set<number>([correct]);
   const hardOffsets =
-    level >= 7
-      ? [-100, -50, -30, -20, -10, 10, 20, 30, 50, 100, -12, 12, -8, 8, -4, 4]
-      : [-10, -5, -3, -2, -1, 1, 2, 3, 5, 10, 4, -4, 6, -6, 12, -12];
+    level >= 15
+      ? [-1000, -500, -250, -100, -50, -20, -10, 10, 20, 50, 100, 250, 500, 1000, -12, 12]
+      : level >= 7
+        ? [-100, -50, -30, -20, -10, 10, 20, 30, 50, 100, -12, 12, -8, 8, -4, 4]
+        : [-10, -5, -3, -2, -1, 1, 2, 3, 5, 10, 4, -4, 6, -6, 12, -12];
 
   let attempts = 0;
   while (choices.size < 4 && attempts < 70) {
@@ -225,7 +321,7 @@ function generateChoices(correct: number, allowNegatives: boolean, level: number
 export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | 'level' | 'minNumber' | 'maxNumber' | 'allowNegatives'>): MathQuestion {
   const ops: MathOperation[] = config.operations.length > 0 ? config.operations : ['add'];
   const op = pickRandom(ops);
-  const level = Math.max(1, Math.min(10, config.level || 1));
+  const level = Math.max(1, Math.min(MAX_DIFFICULTY_LEVEL, config.level || 1));
 
   const minN = Math.max(1, config.minNumber);
   const maxN = Math.max(minN + 3, config.maxNumber);
@@ -240,7 +336,14 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
 
   switch (op) {
     case 'add': {
-      if (level >= 8) {
+      if (level >= 15) {
+        const a = maybeNeg(randInt(minN, maxN));
+        const b = maybeNeg(randInt(minN, maxN));
+        const c = maybeNeg(randInt(Math.round(minN * 0.6), Math.round(maxN * 0.8)));
+        const d = maybeNeg(randInt(Math.round(minN * 0.4), Math.round(maxN * 0.6)));
+        answer = a + b + c + d;
+        expression = `${formatOperand(a)} + ${formatOperand(b)} + ${formatOperand(c)} + ${formatOperand(d)}`;
+      } else if (level >= 8) {
         const a = maybeNeg(randInt(minN, maxN));
         const b = maybeNeg(randInt(minN, maxN));
         const c = maybeNeg(randInt(Math.round(minN * 0.5), Math.round(maxN * 0.7)));
@@ -256,7 +359,14 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
     }
 
     case 'subtract': {
-      if (level >= 8) {
+      if (level >= 15) {
+        const a = maybeNeg(randInt(minN, maxN));
+        const b = maybeNeg(randInt(minN, maxN));
+        const c = maybeNeg(randInt(Math.round(minN * 0.5), Math.round(maxN * 0.75)));
+        const d = maybeNeg(randInt(Math.round(minN * 0.3), Math.round(maxN * 0.5)));
+        answer = a - b - c - d;
+        expression = `${formatOperand(a)} − ${formatOperand(b)} − ${formatOperand(c)} − ${formatOperand(d)}`;
+      } else if (level >= 8) {
         const a = maybeNeg(randInt(minN, maxN));
         const b = maybeNeg(randInt(minN, maxN));
         const c = maybeNeg(randInt(Math.round(minN * 0.4), Math.round(maxN * 0.6)));
@@ -275,53 +385,96 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
     }
 
     case 'multiply': {
-      const mulFloor = level >= 7 ? 12 : Math.min(minN, 12);
-      const mulMaxA =
-        level >= 9
-          ? Math.min(125, Math.max(45, Math.round(maxN * 0.14)))
-          : level >= 7
-            ? Math.min(65, Math.max(25, Math.round(maxN * 0.22)))
-            : Math.min(35, Math.max(10, Math.round(maxN * 0.35)));
-      const mulMaxB =
-        level >= 9
-          ? Math.min(85, Math.max(30, Math.round(maxN * 0.1)))
-          : level >= 7
-            ? Math.min(35, Math.max(18, Math.round(maxN * 0.14)))
-            : Math.min(18, Math.max(9, Math.round(maxN * 0.28)));
+      if (level >= 11) {
+        const tier = level - 10; // 1..10
+        const aMin = 25 + tier * 12;
+        const aMax = 110 + tier * 45;
+        const bMin = level >= 16 ? 22 + (tier - 5) * 8 : 14 + tier * 3;
+        const bMax = level >= 16 ? 95 + (tier - 5) * 18 : 45 + tier * 10;
+        const a = maybeNeg(randInt(aMin, aMax), 0.3);
+        const b = maybeNeg(randInt(bMin, bMax), 0.25);
+        answer = a * b;
+        expression = `${formatOperand(a)} × ${formatOperand(b)}`;
+      } else {
+        const mulFloor = level >= 7 ? 12 : Math.min(minN, 12);
+        const mulMaxA =
+          level >= 9
+            ? Math.min(125, Math.max(45, Math.round(maxN * 0.14)))
+            : level >= 7
+              ? Math.min(65, Math.max(25, Math.round(maxN * 0.22)))
+              : Math.min(35, Math.max(10, Math.round(maxN * 0.35)));
+        const mulMaxB =
+          level >= 9
+            ? Math.min(85, Math.max(30, Math.round(maxN * 0.1)))
+            : level >= 7
+              ? Math.min(35, Math.max(18, Math.round(maxN * 0.14)))
+              : Math.min(18, Math.max(9, Math.round(maxN * 0.28)));
 
-      const a = maybeNeg(randInt(Math.min(mulFloor, mulMaxA - 2), mulMaxA), 0.28);
-      const b = maybeNeg(randInt(level >= 7 ? 11 : 2, Math.max(4, mulMaxB)), 0.22);
-      answer = a * b;
-      expression = `${formatOperand(a)} × ${formatOperand(b)}`;
+        const a = maybeNeg(randInt(Math.min(mulFloor, mulMaxA - 2), mulMaxA), 0.28);
+        const b = maybeNeg(randInt(level >= 7 ? 11 : 2, Math.max(4, mulMaxB)), 0.22);
+        answer = a * b;
+        expression = `${formatOperand(a)} × ${formatOperand(b)}`;
+      }
       break;
     }
 
     case 'divide': {
-      const divMin = level >= 7 ? 7 : 2;
-      const divMax =
-        level >= 9
-          ? Math.min(48, Math.max(18, Math.round(maxN * 0.06)))
-          : level >= 6
-            ? Math.min(28, Math.max(12, Math.round(maxN * 0.12)))
-            : Math.min(15, Math.max(6, Math.round(maxN * 0.3)));
+      if (level >= 11) {
+        const tier = level - 10;
+        const divMin = 12 + tier * 2;
+        const divMax = 45 + tier * 7;
+        const qMin = 20 + tier * 5;
+        const qMax = 95 + tier * 16;
+        const divisor = maybeNeg(randInt(divMin, divMax), 0.25);
+        const quotient = maybeNeg(randInt(qMin, qMax), 0.3);
+        const dividend = divisor * quotient;
+        answer = quotient;
+        expression = `${formatOperand(dividend)} ÷ ${formatOperand(divisor)}`;
+      } else {
+        const divMin = level >= 7 ? 7 : 2;
+        const divMax =
+          level >= 9
+            ? Math.min(48, Math.max(18, Math.round(maxN * 0.06)))
+            : level >= 6
+              ? Math.min(28, Math.max(12, Math.round(maxN * 0.12)))
+              : Math.min(15, Math.max(6, Math.round(maxN * 0.3)));
 
-      const qMax =
-        level >= 9
-          ? Math.min(95, Math.max(25, Math.round(maxN * 0.12)))
-          : level >= 6
-            ? Math.min(45, Math.max(15, Math.round(maxN * 0.2)))
-            : Math.min(18, Math.max(6, Math.round(maxN * 0.35)));
+        const qMax =
+          level >= 9
+            ? Math.min(95, Math.max(25, Math.round(maxN * 0.12)))
+            : level >= 6
+              ? Math.min(45, Math.max(15, Math.round(maxN * 0.2)))
+              : Math.min(18, Math.max(6, Math.round(maxN * 0.35)));
 
-      const divisor = maybeNeg(randInt(divMin, Math.max(divMin + 2, divMax)), 0.22);
-      const quotient = maybeNeg(randInt(level >= 6 ? 11 : 2, Math.max(6, qMax)), 0.28);
-      const dividend = divisor * quotient;
-      answer = quotient;
-      expression = `${formatOperand(dividend)} ÷ ${formatOperand(divisor)}`;
+        const divisor = maybeNeg(randInt(divMin, Math.max(divMin + 2, divMax)), 0.22);
+        const quotient = maybeNeg(randInt(level >= 6 ? 11 : 2, Math.max(6, qMax)), 0.28);
+        const dividend = divisor * quotient;
+        answer = quotient;
+        expression = `${formatOperand(dividend)} ÷ ${formatOperand(divisor)}`;
+      }
       break;
     }
 
     case 'square': {
-      if (level >= 7 && Math.random() < 0.42) {
+      if (level >= 15 && Math.random() < 0.32) {
+        const p4Cap = level >= 18 ? 14 : 10;
+        const base = randInt(4, p4Cap);
+        answer = base * base * base * base;
+        expression = `${base}⁴`;
+      } else if (level >= 11 && Math.random() < 0.45) {
+        const cubeMin = level >= 16 ? 12 : 8;
+        const cubeCap = level >= 18 ? 32 : level >= 14 ? 26 : 22;
+        const base = randInt(cubeMin, cubeCap);
+        answer = base * base * base;
+        expression = `${base}³`;
+      } else if (level >= 11) {
+        const tier = level - 10;
+        const sqMin = 25 + tier * 4;
+        const sqCap = 60 + tier * 7;
+        const base = randInt(sqMin, sqCap);
+        answer = base * base;
+        expression = `${base}²`;
+      } else if (level >= 7 && Math.random() < 0.42) {
         const cubeCap = level >= 9 ? 19 : 13;
         const base = randInt(4, cubeCap);
         answer = base * base * base;
@@ -342,27 +495,57 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
     }
 
     case 'mixed': {
-      if (level >= 9) {
+      if (level >= 14) {
+        const variant = randInt(1, 3);
+        const tier = level - 13; // 1..7
+        if (variant === 1) {
+          const a = randInt(18 + tier * 3, 42 + tier * 6);
+          const b = randInt(12 + tier * 2, 28 + tier * 4);
+          const c = randInt(14 + tier * 2, 34 + tier * 5);
+          const d = randInt(9, 22 + tier * 2);
+          const e = randInt(45, 250 + tier * 45);
+          answer = a * b - c * d + e;
+          expression = `${a} × ${b} − ${c} × ${d} + ${e}`;
+        } else if (variant === 2) {
+          const a = randInt(16 + tier * 2, 32 + tier * 4);
+          const b = randInt(12, 24 + tier * 3);
+          const c = randInt(9, 18 + tier * 2);
+          const d = randInt(6, 12 + tier);
+          answer = a * a + b * c - d * d;
+          expression = `${a}² + ${b} × ${c} − ${d}²`;
+        } else {
+          const d = randInt(12, 24 + tier * 3);
+          const q = randInt(18, 45 + tier * 6);
+          const target = d * q;
+          const a = randInt(14, 30 + tier * 3);
+          const b = Math.max(3, Math.floor((target - 25) / a));
+          const c = target - a * b;
+          const bonus = randInt(25, 160 + tier * 30);
+          answer = q + bonus;
+          expression = `(${a} × ${b} ${c >= 0 ? `+ ${c}` : `− ${Math.abs(c)}`}) ÷ ${d} + ${bonus}`;
+        }
+      } else if (level >= 9) {
+        const scale = level >= 11 ? 1.45 : 1;
         const variant = randInt(1, 3);
         if (variant === 1) {
-          const a = randInt(12, 32);
-          const b = randInt(6, 19);
-          const c = randInt(11, 28);
-          const d = randInt(5, 16);
+          const a = randInt(Math.round(12 * scale), Math.round(32 * scale));
+          const b = randInt(Math.round(6 * scale), Math.round(19 * scale));
+          const c = randInt(Math.round(11 * scale), Math.round(28 * scale));
+          const d = randInt(Math.round(5 * scale), Math.round(16 * scale));
           answer = a * b - c * d;
           expression = `${a} × ${b} − ${c} × ${d}`;
         } else if (variant === 2) {
-          const a = randInt(11, 25);
-          const b = randInt(8, 22);
-          const c = randInt(6, 15);
-          const d = randInt(15, 95);
+          const a = randInt(Math.round(11 * scale), Math.round(25 * scale));
+          const b = randInt(Math.round(8 * scale), Math.round(22 * scale));
+          const c = randInt(Math.round(6 * scale), Math.round(15 * scale));
+          const d = randInt(Math.round(15 * scale), Math.round(95 * scale));
           answer = a * a + b * c - d;
           expression = `${a}² + ${b} × ${c} − ${d}`;
         } else {
-          const d = randInt(6, 24);
-          const q = randInt(12, 42);
+          const d = randInt(Math.round(6 * scale), Math.round(24 * scale));
+          const q = randInt(Math.round(12 * scale), Math.round(42 * scale));
           const target = d * q;
-          const a = randInt(8, 24);
+          const a = randInt(Math.round(8 * scale), Math.round(24 * scale));
           const b = Math.max(2, Math.floor((target - 15) / a));
           const c = target - a * b;
           answer = q;
@@ -404,15 +587,20 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
       const easyPercents = [10, 20, 25, 50, 75];
       const mediumPercents = [5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 80, 90];
       const hardPercents = [12, 15, 18, 24, 35, 45, 55, 65, 85, 120, 150];
+      const extremePercents = [14, 16, 22, 28, 32, 36, 48, 64, 72, 115, 135, 175, 225, 240];
       const pct =
-        level >= 7
-          ? pickRandom(hardPercents)
-          : level >= 4
-            ? pickRandom(mediumPercents)
-            : pickRandom(easyPercents);
+        level >= 11
+          ? pickRandom(extremePercents)
+          : level >= 7
+            ? pickRandom(hardPercents)
+            : level >= 4
+              ? pickRandom(mediumPercents)
+              : pickRandom(easyPercents);
       // Pick a base so (pct * base) / 100 is always an exact integer
       const step = pct % 25 === 0 ? 4 : pct % 10 === 0 ? 10 : pct % 5 === 0 ? 20 : 25;
-      const mult = randInt(level >= 7 ? 3 : 1, level >= 7 ? 24 : 12);
+      const multMin = level >= 11 ? 8 + (level - 10) * 2 : level >= 7 ? 3 : 1;
+      const multMax = level >= 11 ? 35 + (level - 10) * 8 : level >= 7 ? 24 : 12;
+      const mult = randInt(multMin, multMax);
       const base = step * mult;
       answer = Math.round((pct * base) / 100);
       expression = `${pct}% of ${base}`;
@@ -421,25 +609,59 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
 
     case 'algebra': {
       // Find x in linear equations scaled by level
-      const x = maybeNeg(randInt(level >= 6 ? 4 : 2, level >= 8 ? 35 : level >= 5 ? 20 : 12), 0.25);
-      if (level <= 3) {
-        const b = randInt(3, 25);
-        const rhs = x + b;
-        answer = x;
-        expression = `x + ${b} = ${rhs}`;
-      } else if (level <= 6) {
-        const a = randInt(2, 9);
-        const b = randInt(2, 24);
-        const rhs = a * x + b;
-        answer = x;
-        expression = `${a}x + ${b} = ${rhs}`;
-      } else {
-        const a = randInt(4, 15);
-        const b = randInt(5, 45);
+      if (level >= 15) {
+        const tier = level - 14; // 1..6
+        const x = maybeNeg(randInt(9, 45 + tier * 10), 0.35);
+        if (Math.random() < 0.5) {
+          // Two-sided linear equation: a*x + b = c*x + rhsConst (with a != c)
+          const c = randInt(3, 12 + tier * 2);
+          const a = c + randInt(4, 14 + tier * 2);
+          const b = randInt(12, 80 + tier * 25);
+          const rhsConst = (a - c) * x + b;
+          answer = x;
+          expression =
+            rhsConst >= 0
+              ? `${a}x + ${b} = ${c}x + ${rhsConst}`
+              : `${a}x + ${b} = ${c}x − ${Math.abs(rhsConst)}`;
+        } else {
+          // Distributive equation: a(x + b) + d = rhs
+          const a = randInt(5, 14 + tier * 2);
+          const b = randInt(4, 18 + tier * 3);
+          const d = randInt(10, 60 + tier * 20);
+          const rhs = a * (x + b) + d;
+          answer = x;
+          expression = `${a}(x + ${b}) + ${d} = ${rhs}`;
+        }
+      } else if (level >= 11) {
+        const tier = level - 10; // 1..4
+        const x = maybeNeg(randInt(8, 35 + tier * 8), 0.3);
+        const a = randInt(8, 18 + tier * 3);
+        const b = randInt(15, 75 + tier * 25);
         const addSign = Math.random() < 0.5;
         const rhs = addSign ? a * x + b : a * x - b;
         answer = x;
         expression = addSign ? `${a}x + ${b} = ${rhs}` : `${a}x − ${b} = ${rhs}`;
+      } else {
+        const x = maybeNeg(randInt(level >= 6 ? 4 : 2, level >= 8 ? 35 : level >= 5 ? 20 : 12), 0.25);
+        if (level <= 3) {
+          const b = randInt(3, 25);
+          const rhs = x + b;
+          answer = x;
+          expression = `x + ${b} = ${rhs}`;
+        } else if (level <= 6) {
+          const a = randInt(2, 9);
+          const b = randInt(2, 24);
+          const rhs = a * x + b;
+          answer = x;
+          expression = `${a}x + ${b} = ${rhs}`;
+        } else {
+          const a = randInt(4, 15);
+          const b = randInt(5, 45);
+          const addSign = Math.random() < 0.5;
+          const rhs = addSign ? a * x + b : a * x - b;
+          answer = x;
+          expression = addSign ? `${a}x + ${b} = ${rhs}` : `${a}x − ${b} = ${rhs}`;
+        }
       }
       break;
     }
@@ -457,8 +679,8 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
 
       // 1. Triangle Area (Geometry)
       templates.push(() => {
-        const minDim = level >= 7 ? 9 : level >= 4 ? 5 : 3;
-        const maxDim = level >= 8 ? 36 : level >= 5 ? 20 : 12;
+        const minDim = level >= 12 ? 18 : level >= 7 ? 9 : level >= 4 ? 5 : 3;
+        const maxDim = level >= 14 ? 80 : level >= 8 ? 36 : level >= 5 ? 20 : 12;
         const base = randInt(minDim, maxDim);
         let height = randInt(minDim, maxDim);
         if ((base * height) % 2 !== 0) {
@@ -475,8 +697,14 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
 
       // 2. Distance, Speed & Time (Motion)
       templates.push(() => {
-        const speed = randInt(level >= 7 ? 45 : 25, level >= 7 ? 85 : 65);
-        const hours = randInt(level >= 6 ? 3 : 2, level >= 8 ? 9 : 6);
+        const speed = randInt(
+          level >= 12 ? 65 : level >= 7 ? 45 : 25,
+          level >= 12 ? 160 : level >= 7 ? 85 : 65
+        );
+        const hours = randInt(
+          level >= 12 ? 5 : level >= 6 ? 3 : 2,
+          level >= 12 ? 18 : level >= 8 ? 9 : 6
+        );
         const findTime = Math.random() < 0.45;
         const distance = speed * hours;
         if (findTime) {
@@ -498,11 +726,17 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
       // 3. Shopping, Total Cost & Change (Money)
       templates.push(() => {
         const item = pickRandom(['notebooks', 'tickets', 'sandwiches', 'books', 'plants']);
-        const price = randInt(level >= 6 ? 7 : 3, level >= 8 ? 24 : 14);
-        const qty = randInt(level >= 6 ? 4 : 2, level >= 8 ? 14 : 8);
+        const price = randInt(
+          level >= 12 ? 14 : level >= 6 ? 7 : 3,
+          level >= 12 ? 48 : level >= 8 ? 24 : 14
+        );
+        const qty = randInt(
+          level >= 12 ? 7 : level >= 6 ? 4 : 2,
+          level >= 12 ? 26 : level >= 8 ? 14 : 8
+        );
         const cost = price * qty;
-        const billOptions = [20, 50, 100, 150, 200, 300, 500];
-        const paid = billOptions.find((b) => b >= cost + 5) ?? cost + 20;
+        const billOptions = [20, 50, 100, 150, 200, 300, 500, 1000, 1500, 2000];
+        const paid = billOptions.find((b) => b >= cost + 5) ?? cost + 25;
         if (Math.random() < 0.5) {
           return {
             expr: `${n1} buys ${qty} ${item} at $${price} each and pays with $${paid}. How much change should ${n1} receive?`,
@@ -511,7 +745,7 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
             summary: `Change: $${paid} − (${qty} × $${price})`,
           };
         }
-        const extra = randInt(4, 25);
+        const extra = randInt(4, level >= 12 ? 95 : 25);
         return {
           expr: `${n1} buys ${qty} ${item} that cost $${price} each, plus a single tote bag for $${extra}. What is the total cost?`,
           ans: cost + extra,
@@ -522,9 +756,16 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
 
       // 4. Discount & Sale Price (Percentages)
       templates.push(() => {
-        const pct = pickRandom(level >= 6 ? [15, 20, 25, 30, 35, 40] : [10, 20, 25, 50]);
-        const step = pct % 25 === 0 ? 4 : pct % 10 === 0 ? 10 : 20;
-        const origPrice = step * randInt(level >= 7 ? 5 : 2, level >= 7 ? 16 : 9);
+        const pct = pickRandom(
+          level >= 12
+            ? [12, 15, 18, 24, 25, 32, 35, 45, 65]
+            : level >= 6
+              ? [15, 20, 25, 30, 35, 40]
+              : [10, 20, 25, 50]
+        );
+        const step = pct % 25 === 0 ? 4 : pct % 10 === 0 ? 10 : pct % 5 === 0 ? 20 : 25;
+        const origPrice =
+          step * randInt(level >= 12 ? 10 : level >= 7 ? 5 : 2, level >= 12 ? 40 : level >= 7 ? 16 : 9);
         const discount = Math.round((origPrice * pct) / 100);
         const finalPrice = origPrice - discount;
         return {
@@ -537,10 +778,16 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
 
       // 5. Work Rate & Production
       templates.push(() => {
-        const rate = randInt(level >= 6 ? 12 : 4, level >= 8 ? 35 : 18);
-        const mins = randInt(level >= 6 ? 6 : 3, level >= 8 ? 18 : 12);
+        const rate = randInt(
+          level >= 12 ? 22 : level >= 6 ? 12 : 4,
+          level >= 12 ? 75 : level >= 8 ? 35 : 18
+        );
+        const mins = randInt(
+          level >= 12 ? 9 : level >= 6 ? 6 : 3,
+          level >= 12 ? 32 : level >= 8 ? 18 : 12
+        );
         if (level >= 6 && Math.random() < 0.5) {
-          const rate2 = randInt(8, 25);
+          const rate2 = randInt(level >= 12 ? 18 : 8, level >= 12 ? 65 : 25);
           return {
             expr: `Machine A produces ${rate} parts per minute and Machine B produces ${rate2} parts per minute. Working together for ${mins} minutes, how many total parts do both machines produce?`,
             ans: (rate + rate2) * mins,
@@ -558,9 +805,9 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
 
       // 6. Ratios & Recipe Scaling
       templates.push(() => {
-        const baseItems = randInt(2, 6);
-        const factor = randInt(level >= 6 ? 4 : 2, level >= 8 ? 14 : 7);
-        const baseBatch = randInt(4, 12);
+        const baseItems = randInt(2, level >= 12 ? 12 : 6);
+        const factor = randInt(level >= 12 ? 6 : level >= 6 ? 4 : 2, level >= 12 ? 24 : level >= 8 ? 14 : 7);
+        const baseBatch = randInt(4, level >= 12 ? 18 : 12);
         const targetBatch = baseBatch * factor;
         return {
           expr: `A recipe uses ${baseItems} cups of flour to make ${baseBatch} muffins. At this same rate, how many cups of flour are needed to make ${targetBatch} muffins?`,
@@ -572,7 +819,7 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
 
       // 7. Time & Unit Conversions
       templates.push(() => {
-        const hours = randInt(2, level >= 7 ? 12 : 6);
+        const hours = randInt(level >= 12 ? 6 : 2, level >= 12 ? 24 : level >= 7 ? 12 : 6);
         const extraMins = randInt(5, 55);
         return {
           expr: `A movie marathon lasts ${hours} hours and ${extraMins} minutes. Given that there are 60 minutes in 1 hour, what is the total length in minutes?`,
@@ -584,10 +831,10 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
 
       // 8. Combinations & Counting Outcomes
       templates.push(() => {
-        const shirts = randInt(3, level >= 7 ? 14 : 8);
-        const pants = randInt(3, level >= 7 ? 12 : 7);
+        const shirts = randInt(3, level >= 12 ? 20 : level >= 7 ? 14 : 8);
+        const pants = randInt(3, level >= 12 ? 18 : level >= 7 ? 12 : 7);
         if (level >= 6) {
-          const shoes = randInt(2, 5);
+          const shoes = randInt(2, level >= 12 ? 9 : 5);
           return {
             expr: `${n1} has ${shirts} shirts, ${pants} pairs of pants, and ${shoes} pairs of shoes. How many different outfits (1 shirt, 1 pair of pants, and 1 pair of shoes) can ${n1} wear?`,
             ans: shirts * pants * shoes,
@@ -619,8 +866,8 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
               summary: `4th score: (4 × ${targetAvg}) − (${s1} + ${s2} + ${s3})`,
             };
           }
-          const avgBase = randInt(12, 45);
-          const d1 = randInt(2, 9);
+          const avgBase = randInt(12, level >= 12 ? 120 : 45);
+          const d1 = randInt(2, level >= 12 ? 25 : 9);
           return {
             expr: `Three boxes weigh ${avgBase - d1} pounds, ${avgBase} pounds, and ${avgBase + d1} pounds. What is the average weight of a box?`,
             ans: avgBase,
@@ -634,7 +881,10 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
       if (level >= 5) {
         templates.push(() => {
           if (Math.random() < 0.5) {
-            const middle = randInt(level >= 8 ? 25 : 8, level >= 8 ? 95 : 35);
+            const middle = randInt(
+              level >= 12 ? 60 : level >= 8 ? 25 : 8,
+              level >= 12 ? 280 : level >= 8 ? 95 : 35
+            );
             const sum = middle * 3;
             return {
               expr: `The sum of three consecutive whole numbers is ${sum}. What is the largest of the three numbers?`,
@@ -643,8 +893,8 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
               summary: `Largest of 3 consecutive summing to ${sum}`,
             };
           }
-          const smaller = randInt(8, level >= 8 ? 55 : 25);
-          const diff = randInt(4, level >= 8 ? 30 : 16);
+          const smaller = randInt(8, level >= 12 ? 160 : level >= 8 ? 55 : 25);
+          const diff = randInt(4, level >= 12 ? 90 : level >= 8 ? 30 : 16);
           const larger = smaller + diff;
           const sum = smaller + larger;
           return {
@@ -659,10 +909,10 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
       // 11. Age Word Problem (Level 5+)
       if (level >= 5) {
         templates.push(() => {
-          const younger = randInt(5, 18);
-          const mult = randInt(2, 4);
+          const younger = randInt(5, level >= 12 ? 28 : 18);
+          const mult = randInt(2, level >= 12 ? 6 : 4);
           const older = younger * mult;
-          const yearsAhead = randInt(3, 12);
+          const yearsAhead = randInt(3, level >= 12 ? 25 : 12);
           return {
             expr: `${n1} is ${mult} times as old as ${n2}. If ${n2} is ${younger} years old today, how old will ${n1} be in ${yearsAhead} years?`,
             ans: older + yearsAhead,
@@ -674,8 +924,8 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
 
       // 12. Rectangle Area & Prism Volume & Pythagorean (Level 5+)
       templates.push(() => {
-        const minSide = level >= 7 ? 12 : level >= 4 ? 6 : 3;
-        const maxSide = level >= 8 ? 40 : level >= 5 ? 24 : 12;
+        const minSide = level >= 12 ? 24 : level >= 7 ? 12 : level >= 4 ? 6 : 3;
+        const maxSide = level >= 12 ? 95 : level >= 8 ? 40 : level >= 5 ? 24 : 12;
         const length = randInt(minSide, maxSide);
         const width = randInt(minSide, Math.max(minSide + 2, Math.round(maxSide * 0.75)));
         return {
@@ -688,9 +938,9 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
 
       if (level >= 6) {
         templates.push(() => {
-          const l = randInt(4, level >= 9 ? 16 : 10);
-          const w = randInt(3, level >= 9 ? 12 : 8);
-          const h = randInt(2, level >= 9 ? 10 : 7);
+          const l = randInt(level >= 12 ? 9 : 4, level >= 12 ? 28 : level >= 9 ? 16 : 10);
+          const w = randInt(level >= 12 ? 7 : 3, level >= 12 ? 20 : level >= 9 ? 12 : 8);
+          const h = randInt(level >= 12 ? 5 : 2, level >= 12 ? 16 : level >= 9 ? 10 : 7);
           return {
             expr: `A cargo crate is ${l} ${u} long, ${w} ${u} wide, and ${h} ${u} tall. Calculate its total volume.`,
             ans: l * w * h,
@@ -707,9 +957,10 @@ export function generateQuestion(config: Pick<DifficultyConfig, 'operations' | '
             [5, 12, 13],
             [8, 15, 17],
             [7, 24, 25],
+            [9, 40, 41],
           ];
           const [ba, bb, bc] = pickRandom(triples);
-          const scale = level >= 9 ? randInt(2, 4) : randInt(1, 2);
+          const scale = level >= 12 ? randInt(3, 8) : level >= 9 ? randInt(2, 4) : randInt(1, 2);
           const a = ba * scale;
           const b = bb * scale;
           const c = bc * scale;

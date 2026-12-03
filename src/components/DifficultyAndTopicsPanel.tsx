@@ -5,6 +5,7 @@ import {
   buildRoomSettingsFromLevel,
   generateQuestion,
   getDifficultyMeta,
+  MAX_DIFFICULTY_LEVEL,
   OPERATION_CATALOG,
   PRESET_TO_LEVEL,
 } from '../utils/mathGenerator';
@@ -37,22 +38,30 @@ export function DifficultyAndTopicsPanel({
   const levelMeta = getDifficultyMeta(settings.level);
 
   const barColor =
-    settings.level >= 9
-      ? 'bg-rose-500'
-      : settings.level >= 7
-        ? 'bg-orange-500'
-        : settings.level >= 4
-          ? 'bg-amber-400'
-          : 'bg-emerald-400';
+    settings.level >= 16
+      ? 'bg-fuchsia-500'
+      : settings.level >= 11
+        ? 'bg-violet-500'
+        : settings.level >= 9
+          ? 'bg-rose-500'
+          : settings.level >= 7
+            ? 'bg-orange-500'
+            : settings.level >= 4
+              ? 'bg-amber-400'
+              : 'bg-emerald-400';
 
   const levelTextColor =
-    settings.level >= 9
-      ? 'text-rose-400'
-      : settings.level >= 7
-        ? 'text-orange-400'
-        : settings.level >= 4
-          ? 'text-amber-400'
-          : 'text-emerald-400';
+    settings.level >= 16
+      ? 'text-fuchsia-400'
+      : settings.level >= 11
+        ? 'text-violet-400'
+        : settings.level >= 9
+          ? 'text-rose-400'
+          : settings.level >= 7
+            ? 'text-orange-400'
+            : settings.level >= 4
+              ? 'text-amber-400'
+              : 'text-emerald-400';
 
   const handlePresetClick = (preset: DifficultyPreset) => {
     if (disabled) return;
@@ -119,7 +128,7 @@ export function DifficultyAndTopicsPanel({
           <div>
             <h2 className="text-base font-bold text-white">Difficulty Level Bar</h2>
             <p className="text-xs text-slate-400">
-              Slide from Level 1 (Warmup) to Level 10 (Extreme)
+              Slide from Level 1 (Warmup) to Level {MAX_DIFFICULTY_LEVEL} (Transcendent)
             </p>
           </div>
 
@@ -128,7 +137,7 @@ export function DifficultyAndTopicsPanel({
             role="group"
             aria-label="Difficulty presets"
           >
-            {(['easy', 'medium', 'hard', 'extreme', 'custom'] as DifficultyPreset[]).map((preset) => (
+            {(['easy', 'medium', 'hard', 'extreme', 'insane', 'custom'] as DifficultyPreset[]).map((preset) => (
               <button
                 key={preset}
                 type="button"
@@ -136,9 +145,11 @@ export function DifficultyAndTopicsPanel({
                 onClick={() => handlePresetClick(preset)}
                 className={`rounded-md px-2.5 py-1 text-xs font-bold capitalize transition-colors whitespace-nowrap shrink-0 ${
                   settings.preset === preset
-                    ? preset === 'extreme'
-                      ? 'bg-rose-500 text-white'
-                      : 'bg-amber-400 text-slate-950'
+                    ? preset === 'insane'
+                      ? 'bg-fuchsia-500 text-white'
+                      : preset === 'extreme'
+                        ? 'bg-rose-500 text-white'
+                        : 'bg-amber-400 text-slate-950'
                     : 'text-slate-300 hover:text-white'
                 } disabled:opacity-60`}
               >
@@ -152,7 +163,7 @@ export function DifficultyAndTopicsPanel({
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div className="flex items-baseline gap-2">
               <span className={`font-mono text-base font-extrabold tabular-nums ${levelTextColor}`}>
-                Level {settings.level} / 10
+                Level {settings.level} / {MAX_DIFFICULTY_LEVEL}
               </span>
               <span className="text-sm font-bold text-white">· {levelMeta.label}</span>
             </div>
@@ -161,13 +172,13 @@ export function DifficultyAndTopicsPanel({
             </span>
           </div>
 
-          {/* Segmented 10-step visual bar */}
+          {/* Segmented 20-step visual bar (Levels 1-10 + Levels 11-20) */}
           <div
-            className="mt-3 grid grid-cols-10 gap-1.5"
+            className="mt-3 grid grid-cols-10 sm:grid-cols-[repeat(20,minmax(0,1fr))] gap-1"
             role="group"
             aria-label="Difficulty level segments"
           >
-            {Array.from({ length: 10 }, (_, idx) => {
+            {Array.from({ length: MAX_DIFFICULTY_LEVEL }, (_, idx) => {
               const lv = idx + 1;
               const active = lv <= settings.level;
               return (
@@ -186,7 +197,7 @@ export function DifficultyAndTopicsPanel({
                     }`}
                   />
                   <span
-                    className={`font-mono text-[11px] font-bold tabular-nums ${
+                    className={`font-mono text-[10px] font-bold tabular-nums ${
                       lv === settings.level
                         ? 'text-white'
                         : 'text-slate-500 group-hover:text-slate-300'
@@ -202,7 +213,7 @@ export function DifficultyAndTopicsPanel({
           <input
             type="range"
             min={1}
-            max={10}
+            max={MAX_DIFFICULTY_LEVEL}
             step={1}
             disabled={disabled}
             aria-label="Difficulty level slider"

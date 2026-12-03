@@ -25,6 +25,7 @@ import {
 import {
   buildRoomSettingsFromLevel,
   generateQuestion,
+  MAX_DIFFICULTY_LEVEL,
   OPERATION_CATALOG,
 } from './utils/mathGenerator';
 import { soundFX } from './utils/sound';
@@ -924,20 +925,24 @@ export default function App() {
               </span>
               <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1.5">
-                <span>Difficulty Lv. {activeSettings.level}/10</span>
+                <span>Difficulty Lv. {activeSettings.level}/{MAX_DIFFICULTY_LEVEL}</span>
                 <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-                  {Array.from({ length: 10 }, (_, idx) => (
+                  {Array.from({ length: MAX_DIFFICULTY_LEVEL }, (_, idx) => (
                     <span
                       key={idx}
-                      className={`h-2 w-1.5 rounded-xs ${
+                      className={`h-2 w-1 rounded-xs ${
                         idx + 1 <= activeSettings.level
-                          ? activeSettings.level >= 9
-                            ? 'bg-rose-500'
-                            : activeSettings.level >= 7
-                              ? 'bg-orange-500'
-                              : activeSettings.level >= 4
-                                ? 'bg-amber-400'
-                                : 'bg-emerald-400'
+                          ? activeSettings.level >= 16
+                            ? 'bg-fuchsia-500'
+                            : activeSettings.level >= 11
+                              ? 'bg-violet-500'
+                              : activeSettings.level >= 9
+                                ? 'bg-rose-500'
+                                : activeSettings.level >= 7
+                                  ? 'bg-orange-500'
+                                  : activeSettings.level >= 4
+                                    ? 'bg-amber-400'
+                                    : 'bg-emerald-400'
                           : 'bg-white/15'
                       }`}
                     />

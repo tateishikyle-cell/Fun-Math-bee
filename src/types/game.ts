@@ -9,7 +9,7 @@ export type MathOperation =
   | 'algebra'
   | 'word';
 
-export type DifficultyPreset = 'easy' | 'medium' | 'hard' | 'extreme' | 'custom';
+export type DifficultyPreset = 'easy' | 'medium' | 'hard' | 'extreme' | 'insane' | 'custom';
 
 export type AnswerMode = 'type' | 'choice';
 
